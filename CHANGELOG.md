@@ -27,12 +27,15 @@
 
 ### 🐛 Fixes
 
-- **Bun builds without browser entry points.** With Bun as bundler,
-  `jeasx build` and `jeasx dev` crashed with `TypeError: Expected entrypoints
-  to be an array of strings` if the project had no `src/**/index.*` file
-  (or no server routes), because `Bun.build` rejects an empty list of entry
-  points. Such builds are now skipped, like with esbuild. While running
-  `jeasx dev`, entry points added later are picked up by the next rebuild.
+- **Bun builds without entry points or `src` directory.** With Bun as
+  bundler, `jeasx build` and `jeasx dev` crashed with `TypeError: Expected
+  entrypoints to be an array of strings` if the project had no
+  `src/**/index.*` file (or no server routes), because `Bun.build` rejects an
+  empty list of entry points. Such builds are now skipped, like with esbuild.
+  While running `jeasx dev`, entry points added later are picked up by the
+  next rebuild. Without a `src` directory at all, `jeasx dev` also crashed
+  with `ENOENT`, because the file watcher couldn't be started; it now prints
+  a warning and keeps running.
 
 ## 2026-11-26 - Jeasx 3.1.0 released
 
