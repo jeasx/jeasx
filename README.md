@@ -19,11 +19,12 @@ template, visit <https://www.jeasx.dev>. Live examples are at
 
 ```sh
 npm install
-npm run build   # compiles serverless.ts to serverless.js
 ```
 
-`serverless.js` and `serverless.js.map` are committed, so rebuild and commit
-them together after changing `serverless.ts`.
+The framework is plain JavaScript, so there is no build step. Types are
+written by hand: `serverless.d.ts` declares the default export and the fields
+Jeasx adds to `FastifyRequest` and `FastifyReply`. Keep it in sync when you
+change `serverless.js`.
 
 To try out changes in a full app, use
 [jeasx-develop](https://github.com/jeasx/jeasx-develop), an ejected version of

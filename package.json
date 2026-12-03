@@ -33,9 +33,6 @@
   },
   "type": "module",
   "main": "start.js",
-  "scripts": {
-    "build": "esbuild --platform=node --format=esm --sourcemap=linked --outdir=. serverless.ts"
-  },
   "dependencies": {
     "@fastify/send": "4.2.1",
     "@types/node": "26.6.11",

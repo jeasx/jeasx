@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### 🔧 Maintenance
+
+- **Plain JavaScript, no build step.** The server is now written directly as
+  `serverless.js` with JSDoc annotations, instead of being compiled from
+  `serverless.ts`. `serverless.ts` and `serverless.js.map` are gone, and stack
+  traces point at the code that actually runs. Types live in a hand-written
+  `serverless.d.ts`, which still adds `path` and `route` to `FastifyRequest`
+  and `file` to `FastifyReply`.
+
 ### 🐛 Fixes
 
 - **Bun builds without browser entry points.** With Bun as bundler,
