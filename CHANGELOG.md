@@ -2,31 +2,31 @@
 
 ## Unreleased
 
-### 🔧 Maintenance
-
-- **Plain JavaScript, no build step.** The server is now written directly as
-  `serverless.js` with JSDoc annotations, instead of being compiled from
-  `serverless.ts`. `serverless.ts` and `serverless.js.map` are gone, and stack
-  traces point at the code that actually runs. Types live in a hand-written
-  `serverless.d.ts`, which still adds `path` and `route` to `FastifyRequest`
-  and `file` to `FastifyReply`.
-
 ### 🐛 Fixes
 
 - **Only plain objects from guards become props.** A `[...guard]` returning
   an array, a `Map` or a class instance had its entries merged into the props
-  of the following routes (e.g. `[a, b]` became `props[0]` and `props[1]`) and
-  was dropped as response. Only plain objects are merged now; other values are
-  sent as response, like from any other route.
+  of the following routes (e.g. `[a, b]` became `props[0]` and `props[1]`)
+  and was dropped as response. Only plain objects are merged now; other
+  values are sent as response, like from any other route.
 - **Bun builds without entry points or `src` directory.** With Bun as
-  bundler, `jeasx build` and `jeasx dev` crashed with `TypeError: Expected
-entrypoints to be an array of strings` if the project had no
-  `src/**/index.*` file (or no server routes), because `Bun.build` rejects an
-  empty list of entry points. Such builds are now skipped, like with esbuild.
-  While running `jeasx dev`, entry points added later are picked up by the
-  next rebuild. Without a `src` directory at all, `jeasx dev` also crashed
-  with `ENOENT`, because the file watcher couldn't be started; it now prints
-  a warning and keeps running.
+  bundler, `jeasx build` and `jeasx dev` crashed with
+  `TypeError: Expected entrypoints to be an array of strings` if the project
+  had no `src/**/index.*` file (or no server routes), because `Bun.build`
+  rejects an empty list of entry points. Such builds are now skipped, like
+  with esbuild. While running `jeasx dev`, entry points added later are
+  picked up by the next rebuild. Without a `src` directory at all,
+  `jeasx dev` also crashed with `ENOENT`, because the file watcher couldn't
+  be started; it now prints a warning and keeps running.
+
+### 🔄 Changes
+
+- **Plain JavaScript, no build step.** The server is now written directly as
+  `serverless.js` with JSDoc annotations, instead of being compiled from
+  `serverless.ts`. `serverless.ts` and `serverless.js.map` are gone, and
+  stack traces point at the code that actually runs. Types live in a
+  hand-written `serverless.d.ts`, which still adds `path` and `route` to
+  `FastifyRequest` and `file` to `FastifyReply`.
 
 ## 2026-11-26 - Jeasx 3.1.0 released
 
