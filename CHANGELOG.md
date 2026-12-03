@@ -27,6 +27,11 @@
 
 ### 🐛 Fixes
 
+- **Only plain objects from guards become props.** A `[...guard]` returning
+  an array, a `Map` or a class instance had its entries merged into the props
+  of the following routes (e.g. `[a, b]` became `props[0]` and `props[1]`) and
+  was dropped as response. Only plain objects are merged now; other values are
+  sent as response, like from any other route.
 - **Bun builds without entry points or `src` directory.** With Bun as
   bundler, `jeasx build` and `jeasx dev` crashed with `TypeError: Expected
   entrypoints to be an array of strings` if the project had no

@@ -199,7 +199,7 @@ async function handler(request, reply) {
       isJsxNode(response)
     ) {
       break;
-    } else if (typeof response === "object" && route.endsWith("/[...guard]")) {
+    } else if (isPlainObject(response) && route.endsWith("/[...guard]")) {
       // Add object entries from guard to props
       Object.assign(props, response);
       // Props are not a response: never send them if no other route answers.
@@ -217,6 +217,20 @@ async function handler(request, reply) {
   }
 
   return await renderResponse(context, response);
+}
+
+/**
+ * Checks for an object literal (or an object without prototype),
+ * so arrays, maps or class instances aren't mistaken for props.
+ * @param {unknown} value
+ * @returns {value is Record<string, unknown>}
+ */
+function isPlainObject(value) {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
 }
 
 // Names of special routes which must not be requested as "/a/b/[c]".
