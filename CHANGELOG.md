@@ -2,20 +2,6 @@
 
 ## Unreleased
 
-### ⚠️ Changes for Bun users
-
-- **JSX settings now come from `tsconfig.json`.** The Bun bundler no longer
-  hardcodes `jsx-async-runtime` as JSX import source, so it reads the JSX
-  settings from your project's `tsconfig.json`, just like esbuild does. If you
-  build with Bun, point `extends` in your `tsconfig.json` at the file path of
-  Jeasx's config, so Bun can resolve it:
-
-  ```json
-  {
-    "extends": "./node_modules/jeasx/tsconfig.json"
-  }
-  ```
-
 ### 🔧 Maintenance
 
 - **Plain JavaScript, no build step.** The server is now written directly as
@@ -34,7 +20,7 @@
   sent as response, like from any other route.
 - **Bun builds without entry points or `src` directory.** With Bun as
   bundler, `jeasx build` and `jeasx dev` crashed with `TypeError: Expected
-  entrypoints to be an array of strings` if the project had no
+entrypoints to be an array of strings` if the project had no
   `src/**/index.*` file (or no server routes), because `Bun.build` rejects an
   empty list of entry points. Such builds are now skipped, like with esbuild.
   While running `jeasx dev`, entry points added later are picked up by the
