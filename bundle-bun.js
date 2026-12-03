@@ -52,6 +52,11 @@ async function build() {
         options.entrypoints.map((glob) => Array.fromAsync(new Bun.Glob(glob).scan())),
       )
     ).flat();
+    // Unlike esbuild, Bun.build fails without entry points (e.g. a project without "src/**/index.*").
+    // Skip instead; while watching, entry points added later are picked up by the next build.
+    if (entrypoints.length === 0) {
+      continue;
+    }
     // Like esbuild without "outbase", use the lowest common ancestor of the entry points as root,
     // so both bundlers write the same paths to "dist". Bun's own default differs and may nest
     // the output in "dist/src". A root set in jeasx.config.js takes precedence.
