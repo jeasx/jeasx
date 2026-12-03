@@ -20,8 +20,6 @@ const COMMON_OPTIONS = {
   naming: { asset: "[dir]/[name]-[hash].[ext]" },
   format: "esm",
   throw: false,
-  // Bun doesn't reliably pick up "jsxImportSource" from tsconfig.json.
-  jsx: { importSource: "jsx-async-runtime" },
   minify: !NODE_ENV_IS_DEVELOPMENT,
 };
 

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+### ⚠️ Changes for Bun users
+
+- **JSX settings now come from `tsconfig.json`.** The Bun bundler no longer
+  hardcodes `jsx-async-runtime` as JSX import source, so it reads the JSX
+  settings from your project's `tsconfig.json`, just like esbuild does. If you
+  build with Bun, point `extends` in your `tsconfig.json` at the file path of
+  Jeasx's config, so Bun can resolve it:
+
+  ```json
+  {
+    "extends": "./node_modules/jeasx/tsconfig.json"
+  }
+  ```
+
 ### 🔧 Maintenance
 
 - **Plain JavaScript, no build step.** The server is now written directly as
