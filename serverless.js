@@ -199,7 +199,7 @@ async function handler(request, reply) {
       isJsxNode(response)
     ) {
       break;
-    } else if (isPlainObject(response) && route.endsWith("/[...guard]")) {
+    } else if (route.endsWith("/[...guard]") && isPlainObject(response)) {
       // Add object entries from guard to props
       Object.assign(props, response);
       // Props are not a response: never send them if no other route answers.
