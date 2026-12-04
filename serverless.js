@@ -76,9 +76,9 @@ export default await FASTIFY_SERVER(
         reply.getHeader("content-type") === undefined &&
         (typeof payload === "string" ||
           payload instanceof ReadableStream ||
+          payload instanceof Uint8Array ||
           // Static files bring their own content type (or none, e.g. for 304).
-          (payload instanceof Readable && payload !== reply.file?.stream) ||
-          Buffer.isBuffer(payload))
+          (payload instanceof Readable && payload !== reply.file?.stream))
       ) {
         reply.type("text/html; charset=utf-8");
       }
@@ -195,7 +195,7 @@ async function handler(request, reply) {
       response instanceof Response ||
       response instanceof Readable ||
       response instanceof ReadableStream ||
-      Buffer.isBuffer(response) ||
+      response instanceof Uint8Array ||
       isJsxNode(response)
     ) {
       break;

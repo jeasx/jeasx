@@ -16,6 +16,12 @@
 - **Failed Bun builds are reported.** When `jeasx build` failed on Bun, it
   exited before printing its summary, so the `✘ Failed` line never appeared.
   It is printed now before the build exits with an error.
+- **`Uint8Array` responses default to HTML, like `Buffer`.** A route
+  returning a plain `Uint8Array` (e.g. from `TextEncoder`) without its own
+  content type was sent as `application/octet-stream`, so browsers downloaded
+  the page. It now defaults to `text/html; charset=utf-8`, like a `Buffer`.
+  To keep sending raw bytes, set the type yourself, e.g.
+  `reply.type("application/octet-stream")`.
 
 ### 🔄 Changes
 
