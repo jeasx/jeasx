@@ -23,6 +23,15 @@
   instead of running `start.js`, which started listening as a side effect;
   use `jeasx start` to run the server.
 
+- **Bun reads `jsxImportSource` from `tsconfig.json` again.** The bundler no
+  longer hard-codes `jsx-async-runtime` as JSX import source for Bun, so the
+  `jsxImportSource` of your `tsconfig.json` applies, like with esbuild. The
+  workaround was needed for a Bun bug
+  ([oven-sh/bun#50030](https://github.com/oven-sh/bun/issues/50030)), which
+  is going to be fixed with Bun 1.4.6. With older Bun versions, set
+  `jsx: { importSource: "jsx-async-runtime" }` in `BUN_SERVER_OPTIONS` and
+  `BUN_BROWSER_OPTIONS` of your `jeasx.config.js`.
+
 ### 🐛 Fixes
 
 - **Only plain objects from guards become props.** A `[...guard]` returning
