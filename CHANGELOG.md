@@ -15,26 +15,24 @@
   now lists the public entry points:
   - `jeasx` and `jeasx/serverless.js` (also `jeasx/serverless`): the Fastify
     instance, with its types from `serverless.d.ts`
-  - `jeasx/env.js`: the `env()` function that loads the `.env` files
   - `jeasx/tsconfig.json`: the base config for `extends`
 
-  Other files (e.g. `start.js`, `cli.js` or the bundler scripts) can no
-  longer be imported by package name. `import "jeasx"` now returns the server
-  instance instead of running `start.js`, which started listening as a side
-  effect; use `jeasx start` to run the server. The `jeasx` command and paths
-  into `node_modules/jeasx/...` (e.g. `node node_modules/jeasx/cli.js start`
-  in a Dockerfile) are not affected.
+  Any other file of the package can still be imported by its exact path
+  (e.g. `jeasx/cli.js`), as before, but isn't part of the public API and may
+  change without notice. `import "jeasx"` now returns the server instance
+  instead of running `start.js`, which started listening as a side effect;
+  use `jeasx start` to run the server.
 
 ### 🐛 Fixes
 
-- **`null` is no longer sent as `"null"`.** A `[404]` route returning `null`
-  replied with the body `"null"`. It now sends an empty response; the status
-  is kept as before.
 - **Only plain objects from guards become props.** A `[...guard]` returning
   an array, a `Map` or a class instance had its entries merged into the props
   of the following routes (e.g. `[a, b]` became `props[0]` and `props[1]`)
   and was dropped as response. Only plain objects are merged now; other
   values are sent as response, like from any other route.
+- **`null` is no longer sent as `"null"`.** A `[404]` route returning `null`
+  replied with the body `"null"`. It now sends an empty response; the status
+  is kept as before.
 - **`Uint8Array` responses default to HTML, like `Buffer`.** A route
   returning a plain `Uint8Array` (e.g. from `TextEncoder`) without its own
   content type was sent as `application/octet-stream`, so browsers downloaded

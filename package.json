@@ -47,11 +47,8 @@
       "types": "./serverless.d.ts",
       "default": "./serverless.js"
     },
-    "./env.js": {
-      "types": "./env.d.ts",
-      "default": "./env.js"
-    },
-    "./tsconfig.json": "./tsconfig.json"
+    "./tsconfig.json": "./tsconfig.json",
+    "./*": "./*"
   },
   "dependencies": {
     "@fastify/send": "4.2.1",
