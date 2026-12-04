@@ -82,8 +82,6 @@ async function build() {
           console.info(`  ... and ${outputs.length - MAX_LISTED_OUTPUTS} more output files`);
         }
         console.info();
-      } else {
-        process.exit(1);
       }
     }
     const duration = Math.round(performance.now() - start);
@@ -92,6 +90,10 @@ async function build() {
         ? styleText("green", `⚡ Done in ${duration}ms`)
         : styleText("red", `✘ Failed in ${duration}ms`),
     );
+    // Fail the production build only after the summary, so the failure is reported.
+    if (!result.success && !NODE_ENV_IS_DEVELOPMENT) {
+      process.exit(1);
+    }
   }
 }
 

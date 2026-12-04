@@ -13,6 +13,9 @@
   now create the `src` and `dist` directories before bundling, so a new or
   empty project builds and starts without errors, e.g. the Bun dev server no
   longer crashes with `ENOENT` because there is no `src` directory to watch.
+- **Failed Bun builds are reported.** When `jeasx build` failed on Bun, it
+  exited before printing its summary, so the `✘ Failed` line never appeared.
+  It is printed now before the build exits with an error.
 
 ### 🔄 Changes
 
