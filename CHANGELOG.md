@@ -10,19 +10,16 @@
   stack traces point at the code that actually runs. Types live in a
   hand-written `serverless.d.ts`, which still adds `path` and `route` to
   `FastifyRequest` and `file` to `FastifyReply`.
-
 - **Package entry points are declared.** An `exports` map in `package.json`
   now lists the public entry points:
   - `jeasx` and `jeasx/serverless.js` (also `jeasx/serverless`): the Fastify
     instance, with its types from `serverless.d.ts`
   - `jeasx/tsconfig.json`: the base config for `extends`
-
-  Any other file of the package can still be imported by its exact path
-  (e.g. `jeasx/cli.js`), as before, but isn't part of the public API and may
-  change without notice. `import "jeasx"` now returns the server instance
-  instead of running `start.js`, which started listening as a side effect;
-  use `jeasx start` to run the server.
-
+    Any other file of the package can still be imported by its exact path
+    (e.g. `jeasx/cli.js`), as before, but isn't part of the public API and may
+    change without notice. `import "jeasx"` now returns the server instance
+    instead of running `start.js`, which started listening as a side effect;
+    use `jeasx start` to run the server.
 - **Bun reads `jsxImportSource` from `tsconfig.json` again.** The bundler no
   longer hard-codes `jsx-async-runtime` as JSX import source for Bun, so the
   `jsxImportSource` of your `tsconfig.json` applies, like with esbuild. The
