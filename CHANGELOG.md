@@ -13,6 +13,9 @@
 
 ### 🐛 Fixes
 
+- **`null` is no longer sent as `"null"`.** A `[404]` route returning `null`
+  replied with the body `"null"`. It now sends an empty response; the status
+  is kept as before.
 - **Only plain objects from guards become props.** A `[...guard]` returning
   an array, a `Map` or a class instance had its entries merged into the props
   of the following routes (e.g. `[a, b]` became `props[0]` and `props[1]`)

@@ -211,9 +211,13 @@ async function handler(request, reply) {
       break;
     }
   }
-  // No route answered and no [404] exists: don't reply with an empty 200.
-  if (response == null && reply.statusCode === 200) {
-    reply.status(404);
+  // No route answered (or a [404] returned null): send an empty body,
+  // as Fastify would serialize null as "null", and never an empty 200.
+  if (response == null) {
+    response = undefined;
+    if (reply.statusCode === 200) {
+      reply.status(404);
+    }
   }
 
   return await renderResponse(context, response);
