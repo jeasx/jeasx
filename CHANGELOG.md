@@ -9,15 +9,10 @@
   of the following routes (e.g. `[a, b]` became `props[0]` and `props[1]`)
   and was dropped as response. Only plain objects are merged now; other
   values are sent as response, like from any other route.
-- **Bun builds without entry points or `src` directory.** With Bun as
-  bundler, `jeasx build` and `jeasx dev` crashed with
-  `TypeError: Expected entrypoints to be an array of strings` if the project
-  had no `src/**/index.*` file (or no server routes), because `Bun.build`
-  rejects an empty list of entry points. Such builds are now skipped, like
-  with esbuild. While running `jeasx dev`, entry points added later are
-  picked up by the next rebuild. Without a `src` directory at all,
-  `jeasx dev` also crashed with `ENOENT`, because the file watcher couldn't
-  be started; it now prints a warning and keeps running.
+- **`src` and `dist` are created if missing.** `jeasx build` and `jeasx dev`
+  now create the `src` and `dist` directories before bundling, so a new or
+  empty project builds and starts without errors, e.g. the Bun dev server no
+  longer crashes with `ENOENT` because there is no `src` directory to watch.
 
 ### 🔄 Changes
 

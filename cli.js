@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { rm } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 
 const SCRIPTS = {
   START: "./start.js",
@@ -14,6 +14,7 @@ switch (process.argv[2]) {
 
   case "build":
     await clean();
+    await createDirectories();
     await import(SCRIPTS.BUNDLE);
     await import(SCRIPTS.BUILD_MANIFEST);
     break;
@@ -21,6 +22,7 @@ switch (process.argv[2]) {
   case "dev":
     process.env.NODE_ENV = "development";
     await clean();
+    await createDirectories();
     await import(SCRIPTS.BUNDLE);
     await import(SCRIPTS.START);
     break;
@@ -36,4 +38,8 @@ switch (process.argv[2]) {
 
 async function clean() {
   await rm("dist", { recursive: true, force: true, maxRetries: 3 });
+}
+
+async function createDirectories() {
+  await Promise.all([mkdir("src", { recursive: true }), mkdir("dist", { recursive: true })]);
 }

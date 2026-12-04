@@ -1,4 +1,4 @@
-import { existsSync, watch } from "node:fs";
+import { watch } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { styleText } from "node:util";
@@ -141,14 +141,9 @@ if (NODE_ENV_IS_DEVELOPMENT) {
       building = false;
     }
   };
-  // watch() throws if "src" is missing, so warn instead of crashing the dev server.
-  if (existsSync("src")) {
-    watch("src", { recursive: true }, (_event, filename) => {
-      console.info(`Changed: ${join("src", filename ?? "")}`);
-      clearTimeout(timer);
-      timer = setTimeout(rebuild, 50);
-    });
-  } else {
-    console.warn(styleText("yellow", `No "src" directory found, so changes aren't watched.`));
-  }
+  watch("src", { recursive: true }, (_event, filename) => {
+    console.info(`Changed: ${join("src", filename ?? "")}`);
+    clearTimeout(timer);
+    timer = setTimeout(rebuild, 50);
+  });
 }
