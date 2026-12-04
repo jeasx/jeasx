@@ -11,6 +11,20 @@
   hand-written `serverless.d.ts`, which still adds `path` and `route` to
   `FastifyRequest` and `file` to `FastifyReply`.
 
+- **Package entry points are declared.** An `exports` map in `package.json`
+  now lists the public entry points:
+  - `jeasx` and `jeasx/serverless.js` (also `jeasx/serverless`): the Fastify
+    instance, with its types from `serverless.d.ts`
+  - `jeasx/env.js`: the `env()` function that loads the `.env` files
+  - `jeasx/tsconfig.json`: the base config for `extends`
+
+  Other files (e.g. `start.js`, `cli.js` or the bundler scripts) can no
+  longer be imported by package name. `import "jeasx"` now returns the server
+  instance instead of running `start.js`, which started listening as a side
+  effect; use `jeasx start` to run the server. The `jeasx` command and paths
+  into `node_modules/jeasx/...` (e.g. `node node_modules/jeasx/cli.js start`
+  in a Dockerfile) are not affected.
+
 ### 🐛 Fixes
 
 - **`null` is no longer sent as `"null"`.** A `[404]` route returning `null`

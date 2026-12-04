@@ -32,7 +32,27 @@
     "jeasx": "cli.js"
   },
   "type": "module",
-  "main": "start.js",
+  "main": "serverless.js",
+  "types": "serverless.d.ts",
+  "exports": {
+    ".": {
+      "types": "./serverless.d.ts",
+      "default": "./serverless.js"
+    },
+    "./serverless": {
+      "types": "./serverless.d.ts",
+      "default": "./serverless.js"
+    },
+    "./serverless.js": {
+      "types": "./serverless.d.ts",
+      "default": "./serverless.js"
+    },
+    "./env.js": {
+      "types": "./env.d.ts",
+      "default": "./env.js"
+    },
+    "./tsconfig.json": "./tsconfig.json"
+  },
   "dependencies": {
     "@fastify/send": "4.2.1",
     "@types/node": "26.6.11",
