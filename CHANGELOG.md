@@ -10,22 +10,26 @@
   stack traces point at the code that actually runs. Types live in a
   hand-written `serverless.d.ts`, which still adds `path` and `route` to
   `FastifyRequest` and `file` to `FastifyReply`.
+
 - **Package entry points are declared.** An `exports` map in `package.json`
   now lists the public entry points:
+
   - `jeasx` and `jeasx/serverless.js` (also `jeasx/serverless`): the Fastify
     instance, with its types from `serverless.d.ts`
   - `jeasx/tsconfig.json`: the base config for `extends`
-    Any other file of the package can still be imported by its exact path
-    (e.g. `jeasx/cli.js`), as before, but isn't part of the public API and may
-    change without notice. `import "jeasx"` now returns the server instance
-    instead of running `start.js`, which started listening as a side effect;
-    use `jeasx start` to run the server.
+
+  Any other file of the package can still be imported by its exact path
+  (e.g. `jeasx/cli.js`), as before, but isn't part of the public API and may
+  change without notice. `import "jeasx"` now returns the server instance
+  instead of running `start.js`, which started listening as a side effect;
+  use `jeasx start` to run the server.
+
 - **Bun reads `jsxImportSource` from `tsconfig.json` again.** The bundler no
   longer hard-codes `jsx-async-runtime` as JSX import source for Bun, so the
   `jsxImportSource` of your `tsconfig.json` applies, like with esbuild. The
-  workaround was needed for a Bun bug
-  ([oven-sh/bun#50030](https://github.com/oven-sh/bun/issues/50030)), which
-  is going to be fixed with Bun 1.4.6. With older Bun versions, set
+  workaround was needed for a Bun bug, which only shows up in rare setups
+  (e.g. when using `unplugin-vue`) and is going to be fixed with Bun 1.4.6. If
+  you're affected on an older Bun version, set
   `jsx: { importSource: "jsx-async-runtime" }` in `BUN_SERVER_OPTIONS` and
   `BUN_BROWSER_OPTIONS` of your `jeasx.config.js`.
 
@@ -36,15 +40,18 @@
   of the following routes (e.g. `[a, b]` became `props[0]` and `props[1]`)
   and was dropped as response. Only plain objects are merged now; other
   values are sent as response, like from any other route.
+
 - **`null` is no longer sent as `"null"`.** A `[404]` route returning `null`
   replied with the body `"null"`. It now sends an empty response; the status
   is kept as before.
+
 - **`Uint8Array` responses default to HTML, like `Buffer`.** A route
   returning a plain `Uint8Array` (e.g. from `TextEncoder`) without its own
   content type was sent as `application/octet-stream`, so browsers downloaded
   the page. It now defaults to `text/html; charset=utf-8`, like a `Buffer`.
   To keep sending raw bytes, set the type yourself, e.g.
   `reply.type("application/octet-stream")`.
+
 - **`src` and `dist` are created if missing.** `jeasx build` and `jeasx dev`
   now create the `src` and `dist` directories before bundling, so a new or
   empty project builds and starts without errors, e.g. the Bun dev server no
