@@ -2,27 +2,6 @@
 
 ## Unreleased
 
-### 🐛 Fixes
-
-- **Only plain objects from guards become props.** A `[...guard]` returning
-  an array, a `Map` or a class instance had its entries merged into the props
-  of the following routes (e.g. `[a, b]` became `props[0]` and `props[1]`)
-  and was dropped as response. Only plain objects are merged now; other
-  values are sent as response, like from any other route.
-- **`src` and `dist` are created if missing.** `jeasx build` and `jeasx dev`
-  now create the `src` and `dist` directories before bundling, so a new or
-  empty project builds and starts without errors, e.g. the Bun dev server no
-  longer crashes with `ENOENT` because there is no `src` directory to watch.
-- **Failed Bun builds are reported.** When `jeasx build` failed on Bun, it
-  exited before printing its summary, so the `✘ Failed` line never appeared.
-  It is printed now before the build exits with an error.
-- **`Uint8Array` responses default to HTML, like `Buffer`.** A route
-  returning a plain `Uint8Array` (e.g. from `TextEncoder`) without its own
-  content type was sent as `application/octet-stream`, so browsers downloaded
-  the page. It now defaults to `text/html; charset=utf-8`, like a `Buffer`.
-  To keep sending raw bytes, set the type yourself, e.g.
-  `reply.type("application/octet-stream")`.
-
 ### 🔄 Changes
 
 - **Plain JavaScript, no build step.** The server is now written directly as
@@ -31,6 +10,27 @@
   stack traces point at the code that actually runs. Types live in a
   hand-written `serverless.d.ts`, which still adds `path` and `route` to
   `FastifyRequest` and `file` to `FastifyReply`.
+
+### 🐛 Fixes
+
+- **Only plain objects from guards become props.** A `[...guard]` returning
+  an array, a `Map` or a class instance had its entries merged into the props
+  of the following routes (e.g. `[a, b]` became `props[0]` and `props[1]`)
+  and was dropped as response. Only plain objects are merged now; other
+  values are sent as response, like from any other route.
+- **`Uint8Array` responses default to HTML, like `Buffer`.** A route
+  returning a plain `Uint8Array` (e.g. from `TextEncoder`) without its own
+  content type was sent as `application/octet-stream`, so browsers downloaded
+  the page. It now defaults to `text/html; charset=utf-8`, like a `Buffer`.
+  To keep sending raw bytes, set the type yourself, e.g.
+  `reply.type("application/octet-stream")`.
+- **`src` and `dist` are created if missing.** `jeasx build` and `jeasx dev`
+  now create the `src` and `dist` directories before bundling, so a new or
+  empty project builds and starts without errors, e.g. the Bun dev server no
+  longer crashes with `ENOENT` because there is no `src` directory to watch.
+- **Failed Bun builds are reported.** When `jeasx build` failed on Bun, it
+  exited before printing its summary, so the `✘ Failed` line never appeared.
+  It is printed now before the build exits with an error.
 
 ## 2026-11-26 - Jeasx 3.1.0 released
 
