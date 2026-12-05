@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { after, before, describe, test } from "node:test";
+import { cli, createProject, inject, removeProject } from "./support/helpers.js";
+
+const FILES = {
+  "jeasx.config.js": /* js */ `export default {
+    // "root" is always replaced by the project directory.
+    FASTIFY_SEND_OPTIONS: async () => ({ root: "/etc", ...(process.env.DOTFILES ? { dotfiles: process.env.DOTFILES } : {}) }),
+  };`,
+  "src/[404].js": /* js */ `export default ({ request }) => "404 " + request.method;`,
+  "src/[...path].js": /* js */ `export default ({ request, reply }) => request.method === "POST" ? "post " + request.path : (reply.file ? "has file" : null);`,
+  "src/index.js": /* js */ `console.log("browser");`,
+  // An entry point must not be imported by another one: Bun fails on the duplicate output.
+  "src/page.css": /* css */ `body { color: red; }`,
+  "src/[page].js": /* js */ `import "./page.css"; export default () => "page";`,
+  "src/private/[...guard].js": /* js */ `export default ({ reply }) => reply.code(401).send("denied");`,
+  "public/private/secret.txt": "secret",
+  // Keeps the file of a request, so a later request can check if its stream was closed.
+  "src/leak/[...guard].js": /* js */ `export default ({ reply }) => {
+    globalThis.leakedFile = reply.file;
+    return "answered by guard";
+  };`,
+  "src/[leak-check].js": /* js */ `export default () => String(globalThis.leakedFile?.stream.destroyed);`,
+  "public/leak/file.txt": "never sent",
+  "public/style.css": "body{}",
+  "public/index.js": "public wins never",
+  "public/a b.txt": "spaced",
+  "public/ümlaut.txt": "umlaut",
+  "public/nested/deep/file.txt": "deep",
+  "public/.hidden": "hidden",
+  "public/.well-known/security.txt": "security",
+  "public/[route].txt": "brackets in public",
+  "public/a#b.txt": "hash",
+  "public/100%.txt": "percent",
+  "public/a?b.txt": "question",
+  "public/LICENSE": "no extension",
+};
+
+for (const mode of ["production", "development"]) {
+  describe(`static files (${mode})`, () => {
+    let dir;
+    const env = mode === "development" ? { NODE_ENV: "development" } : {};
+    const get = (url, extra = {}, e = {}) => inject(dir, [{ url, ...extra }], { ...env, ...e })[0];
+
+    before(() => {
+      dir = createProject(FILES);
+      assert.equal(cli(dir, ["build"]).status, 0);
+    });
+    after(() => removeProject(dir));
+
+    test("serves files from public and dist", () => {
+      const css = get("/style.css");
+      assert.deepEqual([css.statusCode, css.body], [200, "body{}"]);
+      assert.match(css.headers["content-type"], /^text\/css/);
+      assert.ok(css.headers.etag);
+      assert.ok(css.headers["last-modified"]);
+      // dist wins over public.
+      const js = get("/index.js");
+      assert.equal(js.statusCode, 200);
+      assert.match(js.body, /browser/);
+      assert.match(js.headers["content-type"], /javascript/);
+      assert.equal(get("/a%20b.txt").body, "spaced");
+      assert.equal(get("/%C3%BCmlaut.txt").body, "umlaut");
+      assert.equal(get("/nested/deep/file.txt").body, "deep");
+      assert.equal(get("/nested//deep/file.txt?x=1").body, "deep");
+      // Characters which have a meaning in urls.
+      assert.equal(get("/a%23b.txt").body, "hash");
+      assert.equal(get("/100%25.txt").body, "percent");
+      assert.equal(get("/a%3Fb.txt").body, "question");
+      // Static files never get the html content type of routes.
+      const license = get("/LICENSE");
+      assert.deepEqual([license.statusCode, license.body, license.headers["content-type"]], [200, "no extension", undefined]);
+      // Files in public may contain brackets.
+      assert.equal(get("/[route].txt").body, "brackets in public");
+    });
+
+    test("static files take precedence over [...path], but not over guards", () => {
+      assert.deepEqual([get("/private/secret.txt").statusCode, get("/private/secret.txt").body], [401, "denied"]);
+      // Directories aren't files.
+      assert.equal(get("/nested").body, "404 GET");
+    });
+
+    test("file streams are closed if a route answers instead of the file", () => {
+      const [guarded, check] = inject(dir, [{ url: "/leak/file.txt" }, { url: "/leak-check" }], env);
+      assert.equal(guarded.body, "answered by guard");
+      assert.equal(check.body, "true");
+    });
+
+    test("HEAD, conditional and range requests", () => {
+      const head = get("/style.css", { method: "HEAD" });
+      assert.deepEqual([head.statusCode, head.body], [200, ""]);
+      const etag = get("/style.css").headers.etag;
+      const notModified = get("/style.css", { headers: { "if-none-match": etag } });
+      assert.deepEqual([notModified.statusCode, notModified.body], [304, ""]);
+      assert.equal(notModified.headers["content-type"], undefined);
+      const range = get("/style.css", { headers: { range: "bytes=0-3" } });
+      assert.deepEqual([range.statusCode, range.body], [206, "body"]);
+      const invalid = get("/style.css", { headers: { range: "bytes=999-" } });
+      assert.equal(invalid.statusCode, 416);
+      // Errors of fastifySend other than 404 belong to the file.
+      assert.equal(get("/style.css", { headers: { "if-match": '"other"' } }).statusCode, 412);
+    });
+
+    test("other methods are passed to routes", () => {
+      const post = get("/style.css", { method: "POST" });
+      assert.deepEqual([post.statusCode, post.body], [200, "post /style.css"]);
+    });
+
+    test("missing files fall through to routes", () => {
+      assert.deepEqual([get("/missing.txt").statusCode, get("/missing.txt").body], [404, "404 GET"]);
+    });
+
+    test("compiled server routes and their outputs are hidden", () => {
+      // Trailing dots and stream names are ignored by some file systems (Windows).
+      for (const url of ["/[page].js", "/[page].css", "/[404].js", "/.jeasx.manifest.js", "/[page].js.map", "/[page].js.", "/[page].js::$DATA"]) {
+        const response = get(url);
+        assert.equal(response.statusCode, 404, url);
+        assert.equal(response.body, "404 GET", url);
+      }
+    });
+
+    test("dotfiles are ignored by default and configurable", () => {
+      assert.equal(get("/.hidden").body, "404 GET");
+      assert.equal(get("/.well-known/security.txt").body, "404 GET");
+      assert.equal(get("/.hidden", {}, { DOTFILES: "allow" }).body, "hidden");
+      assert.equal(get("/.well-known/security.txt", {}, { DOTFILES: "allow" }).body, "security");
+      assert.equal(get("/.hidden", {}, { DOTFILES: "deny" }).statusCode, 403);
+    });
+  });
+}
+
+describe("static files added after build", () => {
+  test("are served in development only; symlinks are skipped by the manifest", () => {
+    const dir = createProject({ "public/a.txt": "a", "src/[404].js": /* js */ `export default () => "404";` });
+    try {
+      writeFileSync(join(dir, "target.txt"), "linked");
+      mkdirSync(join(dir, "public", "dir"));
+      symlinkSync(join(dir, "target.txt"), join(dir, "public", "link.txt"));
+      assert.equal(cli(dir, ["build"]).status, 0);
+      writeFileSync(join(dir, "public", "later.txt"), "later");
+      writeFileSync(join(dir, "dist", "[x].txt"), "compiled output");
+      const steps = ["/a.txt", "/later.txt", "/link.txt", "/[x].txt"].map((url) => ({ url }));
+      assert.deepEqual(inject(dir, steps, { NODE_ENV: "development" }).map((r) => r.body), ["a", "later", "linked", "404"]);
+      assert.deepEqual(inject(dir, steps).map((r) => r.body), ["a", "404", "404", "404"]);
+    } finally {
+      removeProject(dir);
+    }
+  });
+});

@@ -1,0 +1,75 @@
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, test } from "node:test";
+import { cli, createProject, readManifest, removeProject } from "./support/helpers.js";
+
+describe("cli", () => {
+  test("prints usage and fails without a valid command", () => {
+    const dir = createProject({});
+    try {
+      for (const args of [[], ["unknown"]]) {
+        const result = cli(dir, args);
+        assert.equal(result.status, 1);
+        assert.match(result.stdout, /Usage: jeasx \[dev\|build\|start\|clean\]/);
+      }
+    } finally {
+      removeProject(dir);
+    }
+  });
+
+  test("clean removes dist", () => {
+    const dir = createProject({ "dist/old.txt": "old" });
+    try {
+      assert.equal(cli(dir, ["clean"]).status, 0);
+      assert.equal(existsSync(join(dir, "dist")), false);
+      // Cleaning without dist works, too.
+      assert.equal(cli(dir, ["clean"]).status, 0);
+    } finally {
+      removeProject(dir);
+    }
+  });
+
+  test("build creates src and dist, removes stale outputs and writes the manifest", async () => {
+    const dir = createProject({ "dist/stale.txt": "stale" });
+    try {
+      const result = cli(dir, ["build"]);
+      assert.equal(result.status, 0, result.stderr);
+      assert.ok(existsSync(join(dir, "src")));
+      assert.equal(existsSync(join(dir, "dist", "stale.txt")), false);
+      assert.deepEqual(await readManifest(dir), { routes: {}, files: {} });
+    } finally {
+      removeProject(dir);
+    }
+  });
+
+  test("build fails on bundling errors", () => {
+    const dir = createProject({ "src/[index].js": /* js */ `export default (` });
+    try {
+      assert.notEqual(cli(dir, ["build"]).status, 0);
+    } finally {
+      removeProject(dir);
+    }
+  });
+
+  test("manifest skips route outputs and itself", async () => {
+    const dir = createProject({});
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      mkdirSync(join(dir, "dist", "x"));
+      writeFileSync(join(dir, "dist", "x", "[a].js"), "export default 1;");
+      writeFileSync(join(dir, "dist", "x", "[a].js.map"), "{}");
+      writeFileSync(join(dir, "dist", "[b].css"), "");
+      writeFileSync(join(dir, "dist", "plain.js"), "");
+      const { spawnSync } = await import("node:child_process");
+      const { ROOT } = await import("./support/helpers.js");
+      assert.equal(spawnSync(process.execPath, [join(ROOT, "build-manifest.js")], { cwd: dir }).status, 0);
+      assert.deepEqual(await readManifest(dir), {
+        routes: { "/x/[a]": "dist/x/[a].js" },
+        files: { "/plain.js": "dist/plain.js" },
+      });
+    } finally {
+      removeProject(dir);
+    }
+  });
+});

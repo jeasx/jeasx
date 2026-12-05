@@ -1,0 +1,188 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import { cleanEnv, cli, createProject, removeProject, ROOT } from "./support/helpers.js";
+
+let nextPort = 31000 + (process.pid % 1000) * 2;
+
+/** Starts the cli with a command and returns the process and a fetch helper. */
+async function startServer(dir, command, env = {}) {
+  const port = nextPort++;
+  const child = spawn(process.execPath, [join(ROOT, "cli.js"), command], {
+    cwd: dir,
+    env: cleanEnv({ PORT: String(port), ...env }),
+    stdio: "pipe",
+  });
+  let output = "";
+  child.stdout.on("data", (d) => (output += d));
+  child.stderr.on("data", (d) => (output += d));
+  const host = env.HOST || "localhost";
+  const url = (path) => `http://${host.includes(":") ? `[${host}]` : host}:${port}${path}`;
+  for (let i = 0; i < 100; i++) {
+    try {
+      await fetch(url("/"));
+      return { child, url, output: () => output };
+    } catch {
+      if (child.exitCode !== null) break;
+      await sleep(100);
+    }
+  }
+  child.kill("SIGKILL");
+  throw new Error(`server didn't start:\n${output}`);
+}
+
+describe("servers", () => {
+  test("start serves the build and shuts down gracefully on SIGINT and SIGTERM", async () => {
+    const dir = createProject({ "src/[index].js": /* js */ `export default () => "started";` });
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      for (const signal of ["SIGTERM", "SIGINT"]) {
+        const server = await startServer(dir, "start", { HOST: "127.0.0.1" });
+        const response = await fetch(server.url("/"));
+        assert.equal(await response.text(), "started");
+        server.child.kill(signal);
+        const [code] = await once(server.child, "exit");
+        assert.equal(code, 0, server.output());
+      }
+    } finally {
+      removeProject(dir);
+    }
+  });
+
+  test("start listens on all interfaces by default", async () => {
+    const dir = createProject({ "src/[index].js": /* js */ `export default () => "ipv4";` });
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      const server = await startServer(dir, "start", { HOST: "" });
+      try {
+        assert.equal(await (await fetch(server.url("/").replace("localhost", "127.0.0.1"))).text(), "ipv4");
+      } finally {
+        server.child.kill("SIGTERM");
+        await once(server.child, "exit");
+      }
+    } finally {
+      removeProject(dir);
+    }
+  });
+
+  test("dev builds, serves from localhost and rebuilds on changes", async () => {
+    const dir = createProject({
+      ".env.development": "GREETING=dev-env",
+      "src/[index].js": /* js */ `export default () => "v1 " + process.env.NODE_ENV + " " + process.env.GREETING;`,
+    });
+    let server;
+    try {
+      server = await startServer(dir, "dev");
+      assert.equal(await (await fetch(server.url("/"))).text(), "v1 development dev-env");
+      writeFileSync(join(dir, "src", "[index].js"), /* js */ `export default () => "v2";`);
+      writeFileSync(join(dir, "src", "[new].js"), /* js */ `export default () => "new";`);
+      let body;
+      for (let i = 0; i < 50; i++) {
+        body = [await (await fetch(server.url("/"))).text(), await (await fetch(server.url("/new"))).text()];
+        if (body[0] === "v2" && body[1] === "new") break;
+        await sleep(100);
+      }
+      assert.deepEqual(body, ["v2", "new"]);
+      // The bundler is announced.
+      assert.match(server.output(), process.versions.bun ? /Bundling with Bun/ : /Bundling with esbuild/);
+    } finally {
+      server?.child.kill("SIGTERM");
+      if (server) await once(server.child, "exit");
+      removeProject(dir);
+    }
+  });
+
+  test("dev starts despite build errors and serves the route once it is fixed", async () => {
+    const dir = createProject({ "src/[index].js": /* js */ `export default (` });
+    let server;
+    try {
+      server = await startServer(dir, "dev");
+      assert.equal((await fetch(server.url("/"))).status, 404);
+      writeFileSync(join(dir, "src", "[index].js"), /* js */ `export default () => "fixed";`);
+      let body;
+      for (let i = 0; i < 50 && body !== "fixed"; i++) {
+        await sleep(100);
+        body = await (await fetch(server.url("/"))).text();
+      }
+      assert.equal(body, "fixed");
+    } finally {
+      server?.child.kill("SIGTERM");
+      if (server) await once(server.child, "exit");
+      removeProject(dir);
+    }
+  });
+
+  test("long-lived streams are cancelled when the client disconnects (server-sent events)", async () => {
+    const dir = createProject({
+      "src/[events].js": /* js */ `export default ({ reply }) => {
+        reply.type("text/event-stream");
+        let timer;
+        return new ReadableStream({
+          start(c) {
+            const push = () => c.enqueue(new TextEncoder().encode("data: tick\\n\\n"));
+            push();
+            timer = setInterval(push, 20);
+          },
+          cancel() { clearInterval(timer); globalThis.cancelled = true; },
+        });
+      };`,
+      "src/[cancelled].js": /* js */ `export default () => String(globalThis.cancelled === true);`,
+    });
+    let server;
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      server = await startServer(dir, "start", { HOST: "127.0.0.1" });
+      const controller = new AbortController();
+      const response = await fetch(server.url("/events"), { signal: controller.signal });
+      assert.equal(response.headers.get("content-type"), "text/event-stream");
+      const reader = response.body.getReader();
+      const { value } = await reader.read();
+      assert.match(new TextDecoder().decode(value), /^data: tick/);
+      assert.equal(await (await fetch(server.url("/cancelled"))).text(), "false");
+      controller.abort();
+      let cancelled;
+      for (let i = 0; i < 50 && cancelled !== "true"; i++) {
+        await sleep(20);
+        cancelled = await (await fetch(server.url("/cancelled"))).text();
+      }
+      assert.equal(cancelled, "true");
+    } finally {
+      server?.child.kill("SIGTERM");
+      if (server) await once(server.child, "exit");
+      removeProject(dir);
+    }
+  });
+
+  test("serverless.js can be used by other servers, e.g. as a Vercel function", async () => {
+    const dir = createProject({ "src/[index].js": /* js */ `export default ({ request }) => "serverless " + request.path;` });
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      writeFileSync(
+        join(dir, "vercel.js"),
+        /* js */ `import { createServer } from "node:http";
+        import serverless from ${JSON.stringify(join(ROOT, "serverless.js"))};
+        await serverless.ready();
+        const server = createServer((req, res) => serverless.server.emit("request", req, res));
+        server.listen(0, "127.0.0.1", async () => {
+          const response = await fetch("http://127.0.0.1:" + server.address().port + "/?q=1");
+          console.log(response.status + " " + (await response.text()));
+          server.close();
+          await serverless.close();
+        });`,
+      );
+      const child = spawn(process.execPath, ["vercel.js"], { cwd: dir, env: cleanEnv(), stdio: "pipe" });
+      let output = "";
+      child.stdout.on("data", (d) => (output += d));
+      child.stderr.on("data", (d) => (output += d));
+      const [code] = await once(child, "exit");
+      assert.equal(code, 0, output);
+      assert.equal(output.trim(), "200 serverless /");
+    } finally {
+      removeProject(dir);
+    }
+  });
+});

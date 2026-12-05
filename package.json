@@ -50,6 +50,9 @@
     "./tsconfig.json": "./tsconfig.json",
     "./*": "./*"
   },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
   "dependencies": {
     "@fastify/send": "4.2.1",
     "@types/node": "26.6.11",

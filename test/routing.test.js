@@ -1,0 +1,316 @@
+import assert from "node:assert/strict";
+import { after, before, describe, test } from "node:test";
+import { cli, createProject, inject, removeProject } from "./support/helpers.js";
+
+const FILES = {
+  "jeasx.config.js": /* js */ `export default {
+    FASTIFY_SERVER_OPTIONS: () => ({ trustProxy: true }),
+    FASTIFY_SERVER: async (fastify) => fastify.get("/custom-route", async () => "custom"),
+  };`,
+  "src/[index].js": /* js */ `export default () => "home";`,
+  "src/[...guard].js": /* js */ `export default function ({ request, reply }) {
+    if (request.path === "/forbidden") return reply.code(403).send("forbidden");
+    this.root = "root-context";
+    return { user: "alice" };
+  }`,
+  "src/[page].js": /* js */ `export default ({ request }) => "page " + request.route + " " + request.path;`,
+  "src/[404].js": /* js */ `export default ({ request }) => "root 404 " + request.route;`,
+  "src/about/[index].js": /* js */ `export default ({ user }) => "about " + user;`,
+  "src/blog/[...path].js": /* js */ `export default ({ request }) => "blog " + request.path + " " + request.route;`,
+  "src/sub/[404].js": /* js */ `export default () => "sub 404";`,
+  "src/sub/[...path].js": /* js */ `export default () => null;`,
+  "src/teapot/[404].js": /* js */ `export default ({ reply }) => { reply.status(418); return "teapot"; };`,
+  "src/null404/[404].js": /* js */ `export default () => null;`,
+  "src/ctx/[...guard].js": /* js */ `export default function () { this.value = "guard-set"; }`,
+  "src/ctx/[index].js": /* js */ `export default function () { return this.root + " " + this.value; }`,
+  "src/props/[...guard].js": /* js */ `export default () => ({ user: "bob", extra: 1 });`,
+  "src/props/[index].js": /* js */ `export default ({ user, extra }) => user + extra;`,
+  // Nested guards add props from root to edge; deeper guards override earlier props.
+  "src/nested/[...guard].js": /* js */ `export default ({ user }) => ({ level1: user, shared: "level1" });`,
+  "src/nested/a/[...guard].js": /* js */ `export default ({ level1 }) => ({ level2: level1 + "+2", shared: "level2" });`,
+  "src/nested/a/b/[...guard].js": /* js */ `export default () => undefined;`,
+  "src/nested/a/b/c/[...guard].js": /* js */ `export default ({ level2 }) => ({ level4: level2 + "+4" });`,
+  "src/nested/a/b/c/[index].js": /* js */ `export default ({ user, level1, level2, level4, shared }) => ({ user, level1, level2, level4, shared });`,
+  "src/nested/a/[...path].js": /* js */ `export default ({ level1, level2, level4, shared }) => ({ level1, level2, level4: level4 ?? null, shared });`,
+  "src/onlyguard/[...guard].js": /* js */ `export default () => ({ secret: "never" });`,
+  "src/arrayguard/[...guard].js": /* js */ `export default () => [1, 2];`,
+  "src/arrayguard/[index].js": /* js */ `export default () => "unreachable";`,
+  "src/json/[index].js": /* js */ `export default () => ({ a: 1 });`,
+  "src/array/[index].js": /* js */ `export default () => [1, 2];`,
+  "src/number/[index].js": /* js */ `export default () => 42;`,
+  "src/default/[index].js": /* js */ `export default "plain default";`,
+  "src/nodefault/[index].js": /* js */ `export const x = 1;`,
+  "src/readable/[index].js": /* js */ `import { Readable } from "node:stream";
+    export default () => Readable.from(["a", "b"]);`,
+  "src/webstream/[index].js": /* js */ `export default () => new ReadableStream({
+      start(c) { c.enqueue(new TextEncoder().encode("web")); c.close(); } });`,
+  "src/bytes/[index].js": /* js */ `export default () => new TextEncoder().encode("bytes");`,
+  "src/response/[index].js": /* js */ `export default () => new Response("resp", { status: 201, headers: { "content-type": "text/plain" } });`,
+  "src/typed/[index].js": /* js */ `export default ({ reply }) => { reply.type("text/plain"); return "typed"; };`,
+  "src/sent/[index].js": /* js */ `export default ({ reply }) => { reply.send("sent directly"); };`,
+  "src/throws/[index].js": /* js */ `export default () => { throw new Error("boom"); };`,
+  "src/async/[index].js": /* js */ `export default async () => { await new Promise((r) => setTimeout(r, 5)); return "async"; };`,
+  "src/handler/[index].js": /* js */ `export default function () {
+    this.responseHandler = async function (payload) { return payload.toUpperCase() + this.root; };
+    return "handled";
+  }`,
+  "src/jsx/[index].jsx": /* jsx */ `export default function ({ user }) {
+    return <p class="x">Hello {user}</p>;
+  }`,
+  "src/ip/[index].js": /* js */ `export default ({ request }) => request.ip;`,
+  "src/[health].json": /* json */ `{ "status": "ok" }`,
+  "src/csrf/[...guard].js": /* js */ `export default ({ request }) => request.method === "POST"
+    ? new Response("cross site", { status: 403, headers: { "content-type": "text/plain" } })
+    : undefined;`,
+  "src/csrf/[index].js": /* js */ `export default () => "csrf ok";`,
+  "src/redirect/[index].js": /* js */ `export default () => new Response(null, { status: 303, headers: { location: "/about" } });`,
+  "src/reply-redirect/[index].js": /* js */ `export default ({ reply }) => reply.redirect("/about", 301);`,
+  "src/[export.csv].js": /* js */ `export default () => new Response("a,b\\n1,2", { headers: {
+    "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="x.csv"' } });`,
+  "src/echo/[index].js": /* js */ `export default ({ request }) => ({ body: request.body, query: request.query });`,
+  "src/counter/[index].js": /* js */ `export default function () {
+    this.count = (this.count ?? 0) + 1;
+    return String(this.count);
+  }`,
+  "src/method/[index].js": /* js */ `export default ({ request }) => request.method;`,
+};
+
+for (const mode of ["production", "development"]) {
+  describe(`routing (${mode})`, () => {
+    let dir;
+    const env = mode === "development" ? { NODE_ENV: "development" } : {};
+    const get = (url, extra = {}) => inject(dir, [{ url, ...extra }], env)[0];
+    const getAll = (steps) => inject(dir, steps, env);
+
+    before(() => {
+      dir = createProject(FILES);
+      const result = cli(dir, ["build"]);
+      assert.equal(result.status, 0, result.stderr);
+    });
+    after(() => removeProject(dir));
+
+    test("index, named routes, guards, paths and 404s", () => {
+      const r = getAll([
+        { url: "/" },
+        { url: "/about" },
+        { url: "/about/" },
+        { url: "/page" },
+        { url: "/blog" },
+        { url: "/blog/a/b" },
+        { url: "/missing" },
+        { url: "/sub/x" },
+        { url: "/sub/404" },
+        { url: "/404" },
+        { url: "/teapot/x" },
+        { url: "/null404/x" },
+        { url: "/forbidden" },
+        { url: "/about?x=1&y=/z" },
+        { url: "//about" },
+        { url: "/%5Cabout" },
+        { url: "/ab%6Fut" },
+        { url: "/sub/404/" },
+        { url: "/about/404" },
+      ]);
+      const pick = (i) => [r[i].statusCode, r[i].body];
+      assert.deepEqual(pick(0), [200, "home"]);
+      assert.equal(r[0].headers["content-type"], "text/html; charset=utf-8");
+      assert.deepEqual(pick(1), [200, "about alice"]);
+      assert.deepEqual(pick(2), [200, "about alice"]);
+      assert.deepEqual(pick(3), [200, "page /[page] /page"]);
+      assert.deepEqual(pick(4), [200, "blog /blog /blog/[...path]"]);
+      assert.deepEqual(pick(5), [200, "blog /blog/a/b /blog/[...path]"]);
+      assert.deepEqual(pick(6), [404, "root 404 /[404]"]);
+      // [...path] returning null falls through to [404].
+      assert.deepEqual(pick(7), [404, "sub 404"]);
+      // Requesting a 404 page directly preserves status 200.
+      assert.deepEqual(pick(8), [200, "sub 404"]);
+      assert.deepEqual(pick(9), [200, "root 404 /[404]"]);
+      // A status set by [404] is preserved.
+      assert.deepEqual(pick(10), [418, "teapot"]);
+      // A [404] returning null stops processing with an empty 404.
+      assert.deepEqual(pick(11), [404, ""]);
+      assert.deepEqual(pick(12), [403, "forbidden"]);
+      assert.deepEqual(pick(13), [200, "about alice"]);
+      assert.deepEqual(pick(14), [200, "about alice"]);
+      assert.deepEqual(pick(15), [200, "about alice"]);
+      assert.deepEqual(pick(16), [200, "about alice"]);
+      assert.deepEqual(pick(17), [200, "sub 404"]);
+      // Only the [404] of the requested directory keeps status 200.
+      assert.deepEqual(pick(18), [404, "root 404 /[404]"]);
+    });
+
+    test("special segments are not reachable by name", () => {
+      const r = getAll([
+        { url: "/index" },
+        { url: "/INDEX" },
+        { url: "/...guard" },
+        { url: "/...path" },
+        { url: "/[index]" },
+        { url: "/constructor" },
+        { url: "/__proto__" },
+      ]);
+      for (const response of r) {
+        assert.equal(response.statusCode, 404);
+        assert.equal(response.body, "root 404 /[404]");
+      }
+    });
+
+    test("malformed paths are rejected with 400", () => {
+      for (const url of ["/%E0%A4%A", "/a/../b", "/..", "/a/./b", "/.", "/a/%2E%2E/b", "/a/%2e/b", "/%2e", "/%2e%2e/x", "/a%2F..%2Fb", "/a%00b", "/a%5C..%5Cb"]) {
+        const response = get(url, { raw: true });
+        assert.equal(response.statusCode, 400, url);
+        // Fastify rejects some malformed urls itself; all others come with an empty body.
+        if (url !== "/%E0%A4%A") assert.equal(response.body, "", url);
+      }
+      // Dots inside segments are fine.
+      assert.equal(get("/..a").statusCode, 404);
+    });
+
+    test("each request gets its own this context", () => {
+      assert.deepEqual(getAll([{ url: "/counter" }, { url: "/counter" }]).map((r) => r.body), ["1", "1"]);
+    });
+
+    test("nested guards add props for all routes below them", () => {
+      assert.equal(
+        get("/nested/a/b/c").body,
+        '{"user":"alice","level1":"alice","level2":"alice+2","level4":"alice+2+4","shared":"level2"}',
+      );
+      // Guards below the requested path don't run.
+      assert.equal(get("/nested/a/x").body, '{"level1":"alice","level2":"alice+2","level4":null,"shared":"level2"}');
+    });
+
+    test("context and props", () => {
+      assert.equal(get("/ctx").body, "root-context guard-set");
+      assert.equal(get("/props").body, "bob1");
+      // Props from guards are never sent as response.
+      assert.deepEqual([get("/onlyguard").statusCode, get("/onlyguard").body], [404, "root 404 /[404]"]);
+      // Only plain objects are props; other values are responses.
+      const arr = get("/arrayguard");
+      assert.deepEqual([arr.statusCode, arr.body], [200, "[1,2]"]);
+    });
+
+    test("response types", () => {
+      const r = getAll(
+        ["/json", "/array", "/number", "/default", "/nodefault", "/readable", "/webstream", "/bytes", "/response", "/typed", "/sent", "/throws", "/async"].map((url) => ({ url })),
+      );
+      const [json, array, number, def, nodefault, readable, web, bytes, resp, typed, sent, throws, asy] = r;
+      assert.equal(json.body, '{"a":1}');
+      assert.match(json.headers["content-type"], /^application\/json/);
+      assert.equal(array.body, "[1,2]");
+      assert.equal(number.body, "42");
+      assert.deepEqual([def.statusCode, def.body], [200, "plain default"]);
+      assert.equal(def.headers["content-type"], "text/html; charset=utf-8");
+      // A module without default export doesn't answer.
+      assert.deepEqual([nodefault.statusCode, nodefault.body], [404, "root 404 /[404]"]);
+      for (const [response, body] of [[readable, "ab"], [web, "web"], [bytes, "bytes"]]) {
+        assert.equal(response.body, body);
+        assert.equal(response.headers["content-type"], "text/html; charset=utf-8");
+      }
+      assert.deepEqual([resp.statusCode, resp.body, resp.headers["content-type"]], [201, "resp", "text/plain"]);
+      assert.deepEqual([typed.body, typed.headers["content-type"]], ["typed", "text/plain"]);
+      assert.deepEqual([sent.statusCode, sent.body], [200, "sent directly"]);
+      assert.equal(throws.statusCode, 500);
+      assert.equal(asy.body, "async");
+    });
+
+    test("response handler and jsx", () => {
+      assert.equal(get("/handler").body, "HANDLEDroot-context");
+      const jsx = get("/jsx");
+      assert.equal(jsx.body, '<p class="x">Hello alice</p>');
+      assert.equal(jsx.headers["content-type"], "text/html; charset=utf-8");
+    });
+
+    test("all methods are routed", () => {
+      for (const method of ["GET", "POST", "PUT", "DELETE", "PATCH"]) {
+        assert.equal(get("/method", { method }).body, method);
+      }
+      const head = get("/method", { method: "HEAD" });
+      assert.deepEqual([head.statusCode, head.body], [200, ""]);
+    });
+
+    test("patterns from jeasx-expo", () => {
+      const health = get("/health");
+      assert.deepEqual([health.statusCode, health.body], [200, '{"status":"ok"}']);
+      assert.match(health.headers["content-type"], /^application\/json/);
+      // A guard answering with a Response stops all further routes.
+      const denied = get("/csrf", { method: "POST" });
+      assert.deepEqual([denied.statusCode, denied.body, denied.headers["content-type"]], [403, "cross site", "text/plain"]);
+      assert.equal(get("/csrf").body, "csrf ok");
+      const redirect = get("/redirect");
+      assert.deepEqual([redirect.statusCode, redirect.headers.location, redirect.body], [303, "/about", ""]);
+      const replyRedirect = get("/reply-redirect");
+      assert.deepEqual([replyRedirect.statusCode, replyRedirect.headers.location], [301, "/about"]);
+      const csv = get("/export.csv");
+      assert.deepEqual([csv.body, csv.headers["content-type"]], ["a,b\n1,2", "text/csv; charset=utf-8"]);
+      assert.equal(csv.headers["content-disposition"], 'attachment; filename="x.csv"');
+      const echo = get("/echo?q=1", { method: "POST", payload: { a: [1] } });
+      assert.equal(echo.body, '{"body":{"a":[1]},"query":{"q":"1"}}');
+    });
+
+    test("config: FASTIFY_SERVER_OPTIONS and FASTIFY_SERVER", () => {
+      assert.equal(get("/ip", { headers: { "x-forwarded-for": "1.2.3.4" } }).body, "1.2.3.4");
+      assert.equal(get("/custom-route").body, "custom");
+    });
+  });
+}
+
+describe("routing without any route", () => {
+  test("answers with an empty 404", () => {
+    const dir = createProject({
+      "src/a/[index].js": /* js */ `export default () => null;`,
+      // Props of guards must never be sent, even if no route answers at all.
+      "src/[...guard].js": /* js */ `export default () => ({ secret: "props" });`,
+    });
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      for (const env of [{}, { NODE_ENV: "development" }]) {
+        const [missing, nulled] = inject(dir, [{ url: "/x" }, { url: "/a" }], env);
+        assert.deepEqual([missing.statusCode, missing.body], [404, ""]);
+        assert.deepEqual([nulled.statusCode, nulled.body], [404, ""]);
+      }
+    } finally {
+      removeProject(dir);
+    }
+  });
+});
+
+describe("development mode", () => {
+  test("reloads changed modules and picks up new routes, production doesn't", () => {
+    const dir = createProject({ "src/[index].js": /* js */ `export default () => "v1";` });
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      const steps = [
+        { url: "/" },
+        { url: "/new" },
+        { write: { "dist/[index].js": /* js */ `export default () => "v2";`, "dist/new/[index].js": /* js */ `export default () => "new";` } },
+        { url: "/" },
+        { url: "/new" },
+      ];
+      const { mkdirSync } = process.getBuiltinModule("node:fs");
+      mkdirSync(`${dir}/dist/new`);
+      const dev = inject(dir, steps, { NODE_ENV: "development" });
+      assert.deepEqual(dev.map((r) => r.body), ["v1", "", "v2", "new"]);
+      // Reset and check production uses the cached manifest only.
+      assert.equal(cli(dir, ["build"]).status, 0);
+      mkdirSync(`${dir}/dist/new`);
+      const prod = inject(dir, steps);
+      assert.deepEqual(prod.map((r) => r.body), ["v1", "", "v1", ""]);
+    } finally {
+      removeProject(dir);
+    }
+  });
+
+  test("module load errors are reported as 500", () => {
+    const dir = createProject({ "src/[index].js": /* js */ `export default () => "ok";` });
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      const { writeFileSync } = process.getBuiltinModule("node:fs");
+      writeFileSync(`${dir}/dist/[index].js`, /* js */ `import "./does-not-exist.js";`);
+      for (const env of [{}, { NODE_ENV: "development" }]) {
+        assert.equal(inject(dir, [{ url: "/" }], env)[0].statusCode, 500);
+      }
+    } finally {
+      removeProject(dir);
+    }
+  });
+});

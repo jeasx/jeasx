@@ -1,0 +1,92 @@
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
+import { cleanEnv, cli, createProject, NODE, readManifest, removeProject, ROOT } from "./support/helpers.js";
+
+// The jeasx cli bundles with esbuild on Node, so these tests always run with Node
+// (also with "bun test"). Bun uses its own bundler (see bundle-bun.test.js).
+describe("bundling with esbuild", () => {
+  test("bundles server routes and browser entries", async () => {
+    const dir = createProject({
+      "jeasx.config.js": /* js */ `export default {
+        ESBUILD_SERVER_OPTIONS: () => ({ define: { MARKER: '"server-marker"' }, loader: { ".png": "file" } }),
+        ESBUILD_BROWSER_OPTIONS: async () => ({ define: { MARKER: '"browser-marker"' } }),
+      };`,
+      "src/[index].js": /* js */ `import { x } from "./lib.js"; import f from "fastify"; export default () => MARKER + x + typeof f;`,
+      "src/lib.js": /* js */ `export const x = "-lib";`,
+      "src/a/b/[...path].tsx": /* tsx */ `export default () => <div />;`,
+      "src/[page].css": /* css */ `body { background: url(./img.png); }`,
+      "src/img.png": "png",
+      "src/index.ts": /* ts */ `const m: string = MARKER; console.log(m);`,
+      "src/sub/index.css": /* css */ `p { color: red }`,
+      "src/helper.js": /* js */ `not an entry point (`,
+      "public/robots.txt": "robots",
+      "public/index.js": "loses against dist",
+      "public/.well-known/x.txt": "x",
+    });
+    try {
+      const result = cli(dir, ["build"], { runtime: NODE });
+      assert.equal(result.status, 0, result.stderr);
+      const server = readFileSync(join(dir, "dist", "[index].js"), "utf8");
+      assert.match(server, /server-marker/);
+      assert.match(server, /-lib/);
+      // Packages stay external for server routes.
+      assert.match(server, /from"fastify"/);
+      // Production builds are minified.
+      assert.doesNotMatch(server, /\n.*\n.*\n/);
+      assert.match(readFileSync(join(dir, "dist", "index.js"), "utf8"), /browser-marker/);
+      assert.ok(existsSync(join(dir, "dist", "sub", "index.css")));
+      assert.equal(existsSync(join(dir, "dist", "helper.js")), false);
+      const manifest = await readManifest(dir);
+      assert.deepEqual(manifest.routes, {
+        "/[index]": "dist/[index].js",
+        "/a/b/[...path]": "dist/a/b/[...path].js",
+      });
+      const files = Object.keys(manifest.files).sort();
+      const asset = files.find((f) => /^\/img-[A-Z0-9]+\.png$/.test(f));
+      assert.ok(asset, files.join());
+      assert.deepEqual(files, ["/.well-known/x.txt", asset, "/index.js", "/robots.txt", "/sub/index.css"].sort());
+      assert.equal(manifest.files["/index.js"], "dist/index.js");
+      assert.equal(manifest.files["/robots.txt"], "public/robots.txt");
+      // The asset is referenced with the public path.
+      assert.match(readFileSync(join(dir, "dist", "[page].css"), "utf8"), new RegExp(`url\\("?${asset.replace(".", "\\.")}"?\\)`));
+    } finally {
+      removeProject(dir);
+    }
+  });
+
+  test("uses the common ancestor of the entry points as root", async () => {
+    // Without "outbase", a single nested route ends up at the root of dist (like with Bun).
+    const dir = createProject({ "src/pages/x/[index].js": /* js */ `export default () => "x";` });
+    try {
+      assert.equal(cli(dir, ["build"], { runtime: NODE }).status, 0);
+      assert.deepEqual((await readManifest(dir)).routes, { "/[index]": "dist/[index].js" });
+    } finally {
+      removeProject(dir);
+    }
+  });
+
+  test("development builds aren't minified", async () => {
+    const dir = createProject({ "src/[index].js": /* js */ `export default function route() {\n  return "dev";\n}` });
+    // "jeasx dev" keeps watching, so wait for the first build and stop it.
+    const child = spawn(NODE, [join(ROOT, "cli.js"), "dev"], {
+      cwd: dir,
+      env: cleanEnv({ PORT: "0", HOST: "127.0.0.1" }),
+      stdio: "ignore",
+    });
+    try {
+      const file = join(dir, "dist", "[index].js");
+      for (let i = 0; i < 100 && !existsSync(file); i++) await sleep(50);
+      const output = readFileSync(file, "utf8");
+      assert.match(output, /function route\(\) \{\n\s+return "dev";\n\}/);
+    } finally {
+      child.kill("SIGTERM");
+      if (child.exitCode === null) await once(child, "exit");
+      removeProject(dir);
+    }
+  });
+});
