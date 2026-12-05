@@ -34,12 +34,29 @@ const FILES = {
     };
   }`,
   "public/handled/file.txt": "handled file",
+  // Guards can change the headers of static files or drop them.
+  "src/cached/[...guard].js": /* js */ `export default ({ reply }) => {
+    if (reply.file) {
+      delete reply.file.headers["ETag"];
+      reply.file.headers["Cache-Control"] = "public, no-cache";
+    }
+  };`,
+  "public/cached/file.txt": "cached",
+  "src/dropped/[...guard].js": /* js */ `export default ({ reply }) => {
+    if (reply.file) {
+      reply.file.stream.destroy();
+      reply.file = undefined;
+    }
+  };`,
+  "public/dropped/robots.txt": "robots",
   "public/style.css": "body{}",
   "public/index.js": "public wins never",
   "public/a b.txt": "spaced",
   "public/ümlaut.txt": "umlaut",
   "public/nested/deep/file.txt": "deep",
   "public/.hidden": "hidden",
+  "public/.env": "SECRET=1",
+  "public/.git/config": "[core]",
   "public/.well-known/security.txt": "security",
   "public/[route].txt": "brackets in public",
   "public/a#b.txt": "hash",
@@ -174,6 +191,13 @@ for (const mode of ["production", "development"]) {
       assert.deepEqual([response.statusCode, response.body], [200, "body{}"]);
     });
 
+    test("guards can change the headers of static files or drop them", () => {
+      const cached = get("/cached/file.txt");
+      assert.deepEqual([cached.body, cached.headers.etag, cached.headers["cache-control"]], ["cached", undefined, "public, no-cache"]);
+      const dropped = get("/dropped/robots.txt");
+      assert.deepEqual([dropped.statusCode, dropped.body], [404, "404 GET"]);
+    });
+
     test("missing files fall through to routes", () => {
       assert.deepEqual([get("/missing.txt").statusCode, get("/missing.txt").body], [404, "404 GET"]);
     });
@@ -193,6 +217,9 @@ for (const mode of ["production", "development"]) {
       assert.equal(get("/.hidden", {}, { DOTFILES: "allow" }).body, "hidden");
       assert.equal(get("/.well-known/security.txt", {}, { DOTFILES: "allow" }).body, "security");
       assert.equal(get("/.hidden", {}, { DOTFILES: "deny" }).statusCode, 403);
+      // Files in dot folders and secrets in public aren't served either.
+      assert.equal(get("/.git/config").body, "404 GET");
+      assert.equal(get("/.env").body, "404 GET");
     });
   });
 }

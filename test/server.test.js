@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -288,6 +288,120 @@ describe("servers", () => {
       assert.equal(server.child.exitCode, null, "the first Ctrl+C waits for the shutdown");
       server.child.kill("SIGINT");
       assert.deepEqual(await server.exit, { code: null, signal: "SIGINT" });
+    } finally {
+      removeProject(dir);
+    }
+  });
+
+  test("pages are streamed: everything above a slow component arrives first", async () => {
+    const dir = createProject({
+      "src/[index].jsx": /* jsx */ `async function Slow() {
+          await new Promise((r) => setTimeout(r, 500));
+          return <p>slow</p>;
+        }
+        export default () => <main><h1>header</h1><Slow /></main>;`,
+    });
+    let server;
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      server = await startServer(dir, "start", { HOST: "127.0.0.1" });
+      const start = performance.now();
+      const reader = (await fetch(server.url("/"))).body.pipeThrough(new TextDecoderStream()).getReader();
+      const first = await reader.read();
+      const firstAt = performance.now() - start;
+      let rest = "";
+      for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) rest += chunk.value;
+      assert.equal(first.value, "<main><h1>header</h1>");
+      assert.ok(firstAt < 400, `first chunk after ${firstAt} ms`);
+      assert.equal(rest, "<p>slow</p></main>");
+    } finally {
+      server?.child.kill("SIGTERM");
+      if (server) await once(server.child, "exit");
+      removeProject(dir);
+    }
+  });
+
+  test("async generators are stopped when the client disconnects", async () => {
+    const dir = createProject({
+      "src/[index].jsx": /* jsx */ `async function* Rows() {
+          try {
+            for (let i = 0; ; i++) {
+              await new Promise((r) => setTimeout(r, 10));
+              yield <li>{i}</li>;
+            }
+          } finally {
+            globalThis.cursorClosed = true;
+          }
+        }
+        export default () => <ul><Rows /></ul>;`,
+      "src/[closed].js": /* js */ `export default () => String(globalThis.cursorClosed === true);`,
+    });
+    let server;
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      server = await startServer(dir, "start", { HOST: "127.0.0.1" });
+      const controller = new AbortController();
+      const reader = (await fetch(server.url("/"), { signal: controller.signal })).body.getReader();
+      await reader.read();
+      assert.equal(await (await fetch(server.url("/closed"))).text(), "false");
+      controller.abort();
+      let closed;
+      for (let i = 0; i < 50 && closed !== "true"; i++) {
+        await sleep(20);
+        closed = await (await fetch(server.url("/closed"))).text();
+      }
+      assert.equal(closed, "true");
+    } finally {
+      server?.child.kill("SIGTERM");
+      if (server) await once(server.child, "exit");
+      removeProject(dir);
+    }
+  });
+
+  test("logging is off unless the logger is configured", async () => {
+    const files = {
+      "src/[index].js": /* js */ `export default ({ request }) => {
+          request.log.info("info from route");
+          throw new Error("route failed");
+        };`,
+    };
+    for (const [config, logged] of [
+      ["export default {};", false],
+      ["export default { FASTIFY_SERVER_OPTIONS: () => ({ logger: { level: 'info' } }) };", true],
+    ]) {
+      const dir = createProject({ ...files, "jeasx.config.js": config });
+      let server;
+      try {
+        assert.equal(cli(dir, ["build"]).status, 0);
+        server = await startServer(dir, "start", { HOST: "127.0.0.1" });
+        assert.equal((await fetch(server.url("/"))).status, 500);
+        server.child.kill("SIGTERM");
+        await once(server.child, "exit");
+        const output = server.output();
+        assert.equal(/info from route/.test(output), logged, output);
+        assert.equal(/route failed/.test(output), logged, output);
+        server = undefined;
+      } finally {
+        server?.child.kill("SIGTERM");
+        if (server) await once(server.child, "exit");
+        removeProject(dir);
+      }
+    }
+  });
+
+  test("the production server doesn't start without the manifest", () => {
+    const dir = createProject({ "src/[index].js": /* js */ `export default () => "x";` });
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      rmSync(join(dir, "dist", ".jeasx.manifest.js"));
+      const result = spawnSync(process.execPath, [join(ROOT, "cli.js"), "start"], {
+        cwd: dir,
+        env: cleanEnv({ PORT: "0", HOST: "127.0.0.1" }),
+        encoding: "utf8",
+        timeout: 10_000,
+      });
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, /\.jeasx\.manifest\.js/);
     } finally {
       removeProject(dir);
     }

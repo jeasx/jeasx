@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -121,6 +121,63 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
       } finally {
         removeProject(dir);
       }
+    }
+  });
+
+  test("environment variables reach browser bundles only via define", () => {
+    const dir = createProject({
+      ".env": "SECRET=top-secret-value",
+      "jeasx.config.js": /* js */ `export default {
+        ESBUILD_BROWSER_OPTIONS: () => ({ define: { "process.env.PUBLIC_API": '"public-value"' } }),
+        BUN_BROWSER_OPTIONS: () => ({ define: { "process.env.PUBLIC_API": '"public-value"' } }),
+      };`,
+      "src/[index].js": /* js */ `export default () => process.env.SECRET;`,
+      "src/index.js": /* js */ `console.log(process.env.SECRET, process.env.PUBLIC_API);`,
+    });
+    try {
+      assert.equal(build(dir).status, 0);
+      const browser = readFileSync(join(dir, "dist", "index.js"), "utf8");
+      assert.doesNotMatch(browser, /top-secret-value/);
+      assert.match(browser, /public-value/);
+      // Server routes read environment variables at runtime, they aren't baked into dist.
+      assert.doesNotMatch(readFileSync(join(dir, "dist", "[index].js"), "utf8"), /top-secret-value/);
+      assert.equal(inject(dir, [{ url: "/" }])[0].body, "top-secret-value");
+    } finally {
+      removeProject(dir);
+    }
+  });
+
+  test("browser entries in a dedicated folder are served from the root", async () => {
+    const dir = createProject({
+      "src/[index].js": /* js */ `export default () => "home";`,
+      "src/browser/index.tsx": /* tsx */ `const n: number = 1; console.log(n);`,
+      "src/browser/admin/index.css": /* css */ `body { margin: 0 }`,
+      "src/browser/utils/date.js": /* js */ `export const today = () => new Date();`,
+    });
+    try {
+      assert.equal(build(dir).status, 0);
+      const manifest = await readManifest(dir);
+      assert.deepEqual(Object.keys(manifest.files).sort(), ["/admin/index.css", "/index.js"]);
+    } finally {
+      removeProject(dir);
+    }
+  });
+
+  test("tsconfig.json may extend the config shipped with jeasx", () => {
+    // As in an installed project: node_modules/jeasx is this package.
+    // A package name ("jeasx/tsconfig.json") isn't resolved by Bun, so the path is relative.
+    const dir = createProject({
+      "tsconfig.json": JSON.stringify({ extends: "./node_modules/jeasx/tsconfig.json" }),
+      "src/[index].jsx": /* jsx */ `export default () => <p>extended</p>;`,
+    });
+    try {
+      mkdirSync(join(dir, "node_modules"));
+      symlinkSync(ROOT, join(dir, "node_modules", "jeasx"), "dir");
+      assert.equal(build(dir).status, 0);
+      assert.match(readFileSync(join(dir, "dist", "[index].js"), "utf8"), /jsx-async-runtime/);
+      assert.equal(inject(dir, [{ url: "/" }])[0].body, "<p>extended</p>");
+    } finally {
+      removeProject(dir);
     }
   });
 

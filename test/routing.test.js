@@ -96,6 +96,30 @@ const FILES = {
   "src/jsx-head/[index].jsx": /* jsx */ `export default () => <p>head</p>;`,
   "src/arraybuffer/[index].js": /* js */ `export default () => new TextEncoder().encode("ab").buffer;`,
   "src/blob/[index].js": /* js */ `export default () => new Blob(["blob"]);`,
+  // Order of named, index and dynamic routes in the same folder.
+  "src/order/[a].js": /* js */ `export default () => "named a";`,
+  "src/order/a/[index].js": /* js */ `export default () => "index a";`,
+  "src/order/b/[index].js": /* js */ `export default () => "index b";`,
+  "src/order/[c].js": /* js */ `export default () => undefined;`,
+  "src/order/[...path].js": /* js */ `export default ({ request }) => "dynamic " + request.path;`,
+  // Modules without brackets are no endpoints.
+  "src/order/helper.js": /* js */ `export default () => "helper";`,
+  "src/[uses-helper].js": /* js */ `import helper from "./order/helper.js"; export default helper;`,
+  "src/api/[posts.json].js": /* js */ `export default ({ request, reply }) => {
+    if (request.method === "POST") {
+      reply.status(201);
+      return { created: request.body.title };
+    }
+    return { tags: request.query.tag };
+  };`,
+  "src/this-props/[...guard].js": /* js */ `export default function () { return { this: this }; }`,
+  "src/this-props/[index].js": /* js */ `export default function (props) { return String(props.this === this); }`,
+  // Each route bundles its own copy of a module; globalThis is shared.
+  "src/counter-lib.js": /* js */ `let count = 0;
+    export const next = () => ++count;
+    export const nextShared = () => (globalThis.sharedCount = (globalThis.sharedCount ?? 0) + 1);`,
+  "src/copies/[a].js": /* js */ `import { next, nextShared } from "../counter-lib.js"; export default () => next() + " " + nextShared();`,
+  "src/copies/[b].js": /* js */ `import { next, nextShared } from "../counter-lib.js"; export default () => next() + " " + nextShared();`,
   "src/method/[index].js": /* js */ `export default ({ request }) => request.method;`,
 };
 
@@ -211,6 +235,42 @@ for (const mode of ["production", "development"]) {
         const response = get(url, { method: "HEAD" });
         assert.deepEqual([response.statusCode, response.body], [200, ""], url);
         assert.equal(response.headers["content-type"], "text/html; charset=utf-8", url);
+      }
+    });
+
+    test("named routes win over index and dynamic routes, unless they return nothing", () => {
+      const r = getAll(["/order/a", "/order/b", "/order/c", "/order/x/y"].map((url) => ({ url })));
+      assert.deepEqual(r.map((response) => response.body), ["named a", "index b", "dynamic /order/c", "dynamic /order/x/y"]);
+    });
+
+    test("modules without brackets are no endpoints", () => {
+      const [helper, compiled, used] = getAll([{ url: "/order/helper" }, { url: "/order/helper.js" }, { url: "/uses-helper" }]);
+      assert.equal(helper.body, "dynamic /order/helper");
+      assert.equal(compiled.body, "dynamic /order/helper.js");
+      assert.equal(used.body, "helper");
+    });
+
+    test("JSON APIs: status for objects and repeated query parameters", () => {
+      const [created, list] = getAll([
+        { url: "/api/posts.json", method: "POST", payload: { title: "Hello" } },
+        { url: "/api/posts.json?tag=a&tag=b" },
+      ]);
+      assert.deepEqual([created.statusCode, created.body], [201, '{"created":"Hello"}']);
+      assert.equal(list.body, '{"tags":["a","b"]}');
+    });
+
+    test("a guard can pass this as props (e.g. for MDX)", () => {
+      assert.equal(get("/this-props").body, "true");
+    });
+
+    test("each route has its own copy of a module, globalThis is shared", () => {
+      const r = getAll([{ url: "/copies/a" }, { url: "/copies/b" }, { url: "/copies/a" }]);
+      const [local, shared] = [0, 1].map((i) => r.map((response) => response.body.split(" ")[i]));
+      assert.deepEqual(shared, ["1", "2", "3"]);
+      // On Bun, development mode imports route modules again for every request
+      // (Bun ignores the query of import urls), so module state starts over.
+      if (mode === "production" || !process.versions.bun) {
+        assert.deepEqual(local, ["1", "1", "2"]);
       }
     });
 

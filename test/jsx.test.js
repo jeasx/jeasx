@@ -98,6 +98,43 @@ const FILES = {
       return <>{html('<?xml version="1.0" encoding="UTF-8"?>')}<urlset><url><loc>https://example.com/</loc></url></urlset></>;
     }`,
   "src/status/[index].jsx": /* jsx */ `export default ({ reply }) => { reply.status(201).header("x-custom", "yes"); return <p>created</p>; };`,
+  "src/boundary/[index].jsx": /* jsx */ `import { html, jsxToString } from "jsx-async-runtime";
+    async function ErrorBoundary({ fallback, children }) {
+      try {
+        return html(await jsxToString.call(this, children));
+      } catch {
+        return fallback;
+      }
+    }
+    async function Weather() {
+      await new Promise((r) => setTimeout(r, 5));
+      throw new Error("API down");
+    }
+    export default () => (
+      <main>
+        <h1>Page</h1>
+        <ErrorBoundary fallback={<p>Weather unavailable</p>}><Weather /></ErrorBoundary>
+        <footer>end</footer>
+      </main>
+    );`,
+  "src/late-status/[index].jsx": /* jsx */ `async function Late({ reply }) {
+      await new Promise((r) => setTimeout(r, 50));
+      reply.status(500).header("x-late", "yes");
+      return <b>late</b>;
+    }
+    export default ({ reply }) => <p>start <Late reply={reply} /></p>;`,
+  "src/promises/[index].jsx": /* jsx */ `const load = (value) => new Promise((r) => setTimeout(() => r(value), 5));
+    export default () => (
+      <div data-props={{ start: 5, label: "<x>" }}>
+        <img src={load("/a.png")} />
+        <p>{load("greeting")}</p>
+      </div>
+    );`,
+  "src/handler-type/[index].jsx": /* jsx */ `export default function ({ request, reply }) {
+    if (request.query.type) reply.type(request.query.type);
+    this.responseHandler = () => "seen: " + reply.getHeader("content-type");
+    return <p>x</p>;
+  }`,
   "src/error-before/[index].jsx": /* jsx */ `export default async () => { throw new Error("before"); };`,
   "src/error-component/[index].jsx": /* jsx */ `function Broken() { throw new Error("during"); }
     export default () => <div><p>start</p><Broken /></div>;`,
@@ -198,6 +235,31 @@ for (const mode of ["production", "development"]) {
     test("status and headers set before rendering are kept", () => {
       const response = get("/status");
       assert.deepEqual([response.statusCode, response.headers["x-custom"], response.body], [201, "yes", "<p>created</p>"]);
+    });
+
+    test("an error boundary renders a fallback while the page keeps streaming", () => {
+      assert.equal(get("/boundary").body, "<main><h1>Page</h1><p>Weather unavailable</p><footer>end</footer></main>");
+    });
+
+    test("status and headers can't be changed once streaming has started", () => {
+      // A real request, as inject() waits for the whole response before sending headers.
+      const response = get("/late-status", { raw: true });
+      assert.deepEqual([response.statusCode, response.headers["x-late"]], [200, undefined]);
+      assert.equal(response.body, "<p>start <b>late</b></p>");
+    });
+
+    test("promises as children and attributes, objects in data attributes", () => {
+      assert.equal(
+        get("/promises").body,
+        '<div data-props="{&quot;start&quot;:5,&quot;label&quot;:&quot;&lt;x&gt;&quot;}"><img src="/a.png"><p>greeting</p></div>',
+      );
+    });
+
+    test("response handlers see no content type unless the route sets one", () => {
+      // Jeasx sets the default html type after the response handler.
+      const fallback = get("/handler-type");
+      assert.deepEqual([fallback.body, fallback.headers["content-type"]], ["seen: undefined", "text/html; charset=utf-8"]);
+      assert.equal(get("/handler-type?type=text/plain").body, "seen: text/plain");
     });
 
     test("errors before rendering answer with 500", () => {
