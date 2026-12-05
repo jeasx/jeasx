@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### 🔄 Changes
+
+- **Test suite.** Jeasx now comes with tests for routing, JSX rendering,
+  static files, the CLI, both bundlers, `.env` loading and the servers. They
+  need no extra dependencies: run `npm test` for Node.js and `bun test` for
+  Bun.
+
+### 🐛 Fixes
+
+- **Urls in absolute form are routed by their path.** A request like
+  `GET http://example.com/about` (which servers must accept, but browsers only
+  send to proxies) reached the routes with `request.path` set to
+  `http:/example.com/about`, so no route or static file matched, and the
+  path could point to another host if used in a redirect or `<base>` tag. The
+  scheme and host are now dropped, so the request is answered like
+  `GET /about`. Other paths which don't start with a slash, like
+  `OPTIONS *`, are rejected with status 400. `request.url` still holds the
+  url as sent.
+
 ## 2026-12-04 - Jeasx 3.1.1 released
 
 ### 🔄 Changes

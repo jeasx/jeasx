@@ -29,7 +29,7 @@ for (const step of steps) {
   }
   if (step.raw) {
     // Real HTTP request, as inject() normalizes dot segments in urls.
-    responses.push(await rawRequest(step.url));
+    responses.push(await rawRequest(step.url, step.method));
     continue;
   }
   const response = await server.inject(step);
@@ -37,11 +37,11 @@ for (const step of steps) {
 }
 await server.close();
 
-async function rawRequest(path) {
+async function rawRequest(path, method = "GET") {
   if (!server.server.listening) await server.listen({ host: "127.0.0.1", port: 0 });
   const { port } = server.server.address();
   return new Promise((resolve, reject) => {
-    request({ host: "127.0.0.1", port, path }, (res) => {
+    request({ host: "127.0.0.1", port, path, method }, (res) => {
       let body = "";
       // Settle on "close": an aborted response never emits "end".
       res

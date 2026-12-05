@@ -94,6 +94,8 @@ const FILES = {
     this.responseHandler = (payload) => "handled " + reply.statusCode + " " + payload;
   }`,
   "src/jsx-head/[index].jsx": /* jsx */ `export default () => <p>head</p>;`,
+  "src/arraybuffer/[index].js": /* js */ `export default () => new TextEncoder().encode("ab").buffer;`,
+  "src/blob/[index].js": /* js */ `export default () => new Blob(["blob"]);`,
   "src/method/[index].js": /* js */ `export default ({ request }) => request.method;`,
 };
 
@@ -235,6 +237,8 @@ for (const mode of ["production", "development"]) {
         // Fastify rejects some malformed urls itself; all others come with an empty body.
         if (url !== "/%E0%A4%A") assert.equal(response.body, "", url);
       }
+      // Paths must start with a slash.
+      assert.equal(get("*", { raw: true, method: "OPTIONS" }).statusCode, 400);
       // Dots inside segments are fine.
       assert.equal(get("/..a").statusCode, 404);
     });
@@ -250,6 +254,20 @@ for (const mode of ["production", "development"]) {
       );
       // Guards below the requested path don't run.
       assert.equal(get("/nested/a/x").body, '{"level1":"alice","level2":"alice+2","level4":null,"shared":"level2"}');
+    });
+
+    test("urls in absolute form are routed by their path", () => {
+      // Servers must accept them (RFC 9112), but the host is ignored.
+      const r = getAll([
+        { url: "http://evil.example/about?x=1", raw: true },
+        { url: "https://evil.example", raw: true },
+        { url: "http://evil.example//page", raw: true },
+        { url: "http://evil.example/a/%2E%2E/b", raw: true },
+      ]);
+      assert.deepEqual([r[0].statusCode, r[0].body], [200, "about alice"]);
+      assert.deepEqual([r[1].statusCode, r[1].body], [200, "home"]);
+      assert.deepEqual([r[2].statusCode, r[2].body], [200, "page /[page] /page"]);
+      assert.equal(r[3].statusCode, 400);
     });
 
     test("context and props", () => {
@@ -284,6 +302,15 @@ for (const mode of ["production", "development"]) {
       assert.deepEqual([sent.statusCode, sent.body], [200, "sent directly"]);
       assert.equal(throws.statusCode, 500);
       assert.equal(asy.body, "async");
+    });
+
+    test("other binary types are serialized by Fastify", () => {
+      // Like in plain Fastify: only Uint8Array (and Buffer) are sent as bytes.
+      for (const url of ["/arraybuffer", "/blob"]) {
+        const response = get(url);
+        assert.deepEqual([response.statusCode, response.body], [200, "{}"], url);
+        assert.match(response.headers["content-type"], /^application\/json/, url);
+      }
     });
 
     test("response handler and jsx", () => {

@@ -24,6 +24,15 @@ const FILES = {
   };`,
   "src/[leak-check].js": /* js */ `export default () => String(globalThis.leakedFile?.stream.destroyed);`,
   "public/leak/file.txt": "never sent",
+  // A response handler of a guard also applies to static files below it.
+  "src/handled/[...guard].js": /* js */ `export default function () {
+    this.responseHandler = async (payload) => {
+      let text = "";
+      for await (const chunk of payload) text += chunk;
+      return text.toUpperCase();
+    };
+  }`,
+  "public/handled/file.txt": "handled file",
   "public/style.css": "body{}",
   "public/index.js": "public wins never",
   "public/a b.txt": "spaced",
@@ -150,6 +159,18 @@ for (const mode of ["production", "development"]) {
     test("other methods are passed to routes", () => {
       const post = get("/style.css", { method: "POST" });
       assert.deepEqual([post.statusCode, post.body], [200, "post /style.css"]);
+    });
+
+    test("response handlers of guards apply to static files", () => {
+      const response = get("/handled/file.txt");
+      assert.deepEqual([response.statusCode, response.body], [200, "HANDLED FILE"]);
+      // The headers of the file are kept.
+      assert.match(response.headers["content-type"], /^text\/plain/);
+    });
+
+    test("static files are served for urls in absolute form", () => {
+      const response = get("http://evil.example/style.css", { raw: true });
+      assert.deepEqual([response.statusCode, response.body], [200, "body{}"]);
     });
 
     test("missing files fall through to routes", () => {

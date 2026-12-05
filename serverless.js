@@ -299,30 +299,47 @@ function* generateRoutes(path) {
   }
 }
 
+// Scheme and host of urls in absolute form ("http://host").
+const ABSOLUTE_FORM = /^[a-z][a-z\d+.-]*:\/\/[^/]*/i;
+// Repeated slashes or backslashes.
+const SLASHES = /[\\/]{2,}|\\/;
+// "." or ".." as a path segment.
+const DOT_SEGMENT = /(^|\/)\.\.?(\/|$)/;
+
 /**
  * Extracts the path from a request url (dropping the query string) and decodes it.
  * Backslashes become slashes (as in browsers) and repeated slashes are collapsed,
  * so a path like "//evil.com" can't be mistaken for another host, e.g. in a <base> tag.
- * Returns undefined for malformed encodings, null bytes and "." or ".." segments,
- * as browsers never send them: ".." could escape the project directory, and "."
- * would be resolved by the file system in development, but not in production.
+ * Returns undefined for null bytes and "." or ".." segments, as browsers never send
+ * them: ".." could escape the project directory, and "." would be resolved by the
+ * file system in development, but not in production. Malformed encodings never get
+ * here, as Fastify rejects them with status 400 before any hook runs.
+ * Urls in absolute form ("http://host/path"), which servers must accept (RFC 9112),
+ * are reduced to their path; all other paths must start with a slash (e.g. not "*").
  *
  * @param {string} url
  * @returns {string | undefined}
  */
 function decodePath(url) {
-  try {
-    const index = url.indexOf("?");
-    const rawPath = index === -1 ? url : url.slice(0, index);
-    const path = decodeURIComponent(rawPath).replace(/[\\/]+/g, "/");
-    if (path.includes("\0") || /(^|\/)\.\.?(\/|$)/.test(path)) {
-      return undefined;
-    }
-    return path;
-  } catch {
+  // Each step only runs if needed, as most paths start with a slash,
+  // contain no encoded characters and no repeated slashes.
+  const index = url.indexOf("?");
+  let path = index === -1 ? url : url.slice(0, index);
+  if (path.charCodeAt(0) !== 47 /* "/" */) {
+    path = path.replace(ABSOLUTE_FORM, "") || "/";
+  }
+  if (path.includes("%")) {
+    path = decodeURIComponent(path);
+  }
+  if (SLASHES.test(path)) {
+    path = path.replace(/[\\/]+/g, "/");
+  }
+  if (path.charCodeAt(0) !== 47 || path.includes("\0") || DOT_SEGMENT.test(path)) {
     return undefined;
   }
+  return path;
 }
+
 
 /**
  * Renders JSX as stream and applies the optional response handler to the response.
