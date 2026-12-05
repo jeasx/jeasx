@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 import { cleanEnv, createProject, removeProject, ROOT } from "./support/helpers.js";
 
-const VARS = ["A", "B", "C", "D", "E", "F"];
+const VARS = ["A", "B", "C", "D", "E", "F", "G", "H"];
 const SCRIPT = /* js */ `import env from ${JSON.stringify(join(ROOT, "env.js"))};
 env();
 console.log(JSON.stringify(Object.fromEntries(${JSON.stringify(VARS)}.map((k) => [k, process.env[k]]))));`;
@@ -55,5 +55,35 @@ describe("env", () => {
 
   test("NODE_ENV from a file doesn't select environment files", () => {
     assert.deepEqual(loadEnv({ ".env": "NODE_ENV=test", ".env.test": "A=test" }), {});
+  });
+
+  test("parses quotes, multiline values, export, comments and empty values", () => {
+    const env = loadEnv({
+      ".env": [
+        "# a comment",
+        "A='single quoted # not a comment'",
+        'B="double quoted"',
+        "C=unquoted # trailing comment",
+        "export D=exported",
+        'E="line 1\nline 2"',
+        "F=",
+        "G = spaced",
+        "H=a=b=c",
+      ].join("\n"),
+    });
+    assert.deepEqual(env, {
+      A: "single quoted # not a comment",
+      B: "double quoted",
+      C: "unquoted",
+      D: "exported",
+      E: "line 1\nline 2",
+      F: "",
+      G: "spaced",
+      H: "a=b=c",
+    });
+  });
+
+  test("an empty NODE_ENV loads no environment specific files", () => {
+    assert.deepEqual(loadEnv({ ".env..local": "A=wrong", ".env.": "B=wrong", ".env": "C=env" }, { NODE_ENV: "" }), { C: "env" });
   });
 });

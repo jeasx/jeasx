@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { cli, createProject, readManifest, removeProject } from "./support/helpers.js";
@@ -38,6 +38,35 @@ describe("cli", () => {
       assert.ok(existsSync(join(dir, "src")));
       assert.equal(existsSync(join(dir, "dist", "stale.txt")), false);
       assert.deepEqual(await readManifest(dir), { routes: {}, files: {} });
+    } finally {
+      removeProject(dir);
+    }
+  });
+
+  test("build requires a jeasx.config.js", () => {
+    const dir = createProject({ "src/[index].js": /* js */ `export default () => "x";` });
+    try {
+      rmSync(join(dir, "jeasx.config.js"));
+      const result = cli(dir, ["build"]);
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, /jeasx\.config\.js/);
+    } finally {
+      removeProject(dir);
+    }
+  });
+
+  test("building twice gives the same output", async () => {
+    const dir = createProject({
+      "src/[index].js": /* js */ `export default () => "x";`,
+      "src/index.js": /* js */ `console.log("browser");`,
+      "public/robots.txt": "robots",
+    });
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      const first = [await readManifest(dir), readFileSync(join(dir, "dist", "[index].js"), "utf8")];
+      assert.equal(cli(dir, ["build"]).status, 0);
+      const second = [await readManifest(dir), readFileSync(join(dir, "dist", "[index].js"), "utf8")];
+      assert.deepEqual(second, first);
     } finally {
       removeProject(dir);
     }

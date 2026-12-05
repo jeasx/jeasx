@@ -1,5 +1,5 @@
 // Child process: loads serverless.js with CWD set to a test project and injects requests.
-import { utimesSync, writeFileSync } from "node:fs";
+import { rmSync, utimesSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { join } from "node:path";
 
@@ -13,6 +13,17 @@ for (const step of steps) {
       // Ensure a different mtime, even on file systems with coarse resolution.
       const time = new Date(Date.now() + 10_000 * (responses.length + 1));
       utimesSync(join(process.cwd(), path), time, time);
+    }
+    continue;
+  }
+  if (step.remove) {
+    for (const path of step.remove) rmSync(join(process.cwd(), path));
+    continue;
+  }
+  if (step.parallel) {
+    // Requests sent at the same time, each answered as one response.
+    for (const response of await Promise.all(step.parallel.map((request) => server.inject(request)))) {
+      responses.push({ statusCode: response.statusCode, headers: response.headers, body: response.body });
     }
     continue;
   }

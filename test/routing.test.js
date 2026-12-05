@@ -72,6 +72,28 @@ const FILES = {
     this.count = (this.count ?? 0) + 1;
     return String(this.count);
   }`,
+  "src/falsy/[empty].js": /* js */ `export default () => "";`,
+  "src/falsy/[false].js": /* js */ `export default () => false;`,
+  "src/falsy/[zero].js": /* js */ `export default () => 0;`,
+  "src/segments/[...path].js": /* js */ `export default ({ request }) => request.path;`,
+  "src/[hello world].js": /* js */ `export default () => "spaced route";`,
+  "src/[über].js": /* js */ `export default () => "unicode route";`,
+  "src/[v1.2].js": /* js */ `export default () => "dotted route";`,
+  "src/slow/[index].js": /* js */ `export default async function ({ request }) {
+    this.id = request.query.id;
+    await new Promise((r) => setTimeout(r, Number(request.query.ms)));
+    return this.id + ":" + request.query.id;
+  }`,
+  "src/guard-throws/[...guard].js": /* js */ `export default async () => { throw new Error("guard failed"); };`,
+  "src/guard-throws/[index].js": /* js */ `export default () => "unreachable";`,
+  "src/handler-throws/[index].js": /* js */ `export default function () {
+    this.responseHandler = () => { throw new Error("handler failed"); };
+    return "never sent";
+  }`,
+  "src/handler-404/[...guard].js": /* js */ `export default function ({ reply }) {
+    this.responseHandler = (payload) => "handled " + reply.statusCode + " " + payload;
+  }`,
+  "src/jsx-head/[index].jsx": /* jsx */ `export default () => <p>head</p>;`,
   "src/method/[index].js": /* js */ `export default ({ request }) => request.method;`,
 };
 
@@ -137,6 +159,57 @@ for (const mode of ["production", "development"]) {
       assert.deepEqual(pick(17), [200, "sub 404"]);
       // Only the [404] of the requested directory keeps status 200.
       assert.deepEqual(pick(18), [404, "root 404 /[404]"]);
+    });
+
+    test("falsy responses are sent, only null and undefined fall through", () => {
+      const [empty, falsy, zero] = getAll([{ url: "/falsy/empty" }, { url: "/falsy/false" }, { url: "/falsy/zero" }]);
+      assert.deepEqual([empty.statusCode, empty.body, empty.headers["content-type"]], [200, "", "text/html; charset=utf-8"]);
+      assert.deepEqual([falsy.statusCode, falsy.body], [200, "false"]);
+      assert.deepEqual([zero.statusCode, zero.body], [200, "0"]);
+    });
+
+    test("encoded slashes become path separators, plus signs stay", () => {
+      const [slash, plus] = getAll([{ url: "/segments/a%2Fb" }, { url: "/segments/a+b" }]);
+      assert.equal(slash.body, "/segments/a/b");
+      assert.equal(plus.body, "/segments/a+b");
+    });
+
+    test("route names may contain spaces, unicode and dots", () => {
+      const r = getAll([{ url: "/hello%20world" }, { url: "/%C3%BCber" }, { url: "/v1.2" }]);
+      assert.deepEqual(r.map((response) => [response.statusCode, response.body]), [
+        [200, "spaced route"],
+        [200, "unicode route"],
+        [200, "dotted route"],
+      ]);
+    });
+
+    test("this and props never leak between concurrent requests", () => {
+      const r = getAll([{ parallel: [
+        { url: "/slow?id=a&ms=40" },
+        { url: "/slow?id=b&ms=1" },
+        { url: "/slow?id=c&ms=20" },
+      ] }]);
+      assert.deepEqual(r.map((response) => response.body), ["a:a", "b:b", "c:c"]);
+    });
+
+    test("errors of guards and response handlers answer with 500", () => {
+      assert.equal(get("/guard-throws").statusCode, 500);
+      const handler = get("/handler-throws");
+      assert.equal(handler.statusCode, 500);
+      assert.doesNotMatch(handler.body, /never sent/);
+    });
+
+    test("response handlers also receive [404] pages", () => {
+      const response = get("/handler-404/x");
+      assert.deepEqual([response.statusCode, response.body], [404, "handled 404 root 404 /[404]"]);
+    });
+
+    test("HEAD requests to JSX and stream routes send headers without body", () => {
+      for (const url of ["/jsx-head", "/readable", "/webstream"]) {
+        const response = get(url, { method: "HEAD" });
+        assert.deepEqual([response.statusCode, response.body], [200, ""], url);
+        assert.equal(response.headers["content-type"], "text/html; charset=utf-8", url);
+      }
     });
 
     test("special segments are not reachable by name", () => {
@@ -260,6 +333,9 @@ describe("routing without any route", () => {
       "src/a/[index].js": /* js */ `export default () => null;`,
       // Props of guards must never be sent, even if no route answers at all.
       "src/[...guard].js": /* js */ `export default () => ({ secret: "props" });`,
+      "src/handled/[...guard].js": /* js */ `export default function ({ reply }) {
+        this.responseHandler = (payload) => "handled " + reply.statusCode + " " + payload;
+      }`,
     });
     try {
       assert.equal(cli(dir, ["build"]).status, 0);
@@ -267,6 +343,9 @@ describe("routing without any route", () => {
         const [missing, nulled] = inject(dir, [{ url: "/x" }, { url: "/a" }], env);
         assert.deepEqual([missing.statusCode, missing.body], [404, ""]);
         assert.deepEqual([nulled.statusCode, nulled.body], [404, ""]);
+        // Response handlers receive undefined if no route answers.
+        const [handled] = inject(dir, [{ url: "/handled/x" }], env);
+        assert.deepEqual([handled.statusCode, handled.body], [404, "handled 404 undefined"]);
       }
     } finally {
       removeProject(dir);
@@ -300,6 +379,27 @@ describe("development mode", () => {
     }
   });
 
+  test("deleted routes and paths through files fall through", () => {
+    const dir = createProject({
+      "src/[index].js": /* js */ `export default () => "home";`,
+      "src/gone/[index].js": /* js */ `export default () => "gone";`,
+      "src/[404].js": /* js */ `export default () => "404";`,
+    });
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      const dev = inject(dir, [
+        { url: "/gone" },
+        { remove: ["dist/gone/[index].js"] },
+        { url: "/gone" },
+        // "dist/[index].js/x/[index].js" can't exist, as "[index].js" is a file (ENOTDIR).
+        { url: "/[index].js/x" },
+      ], { NODE_ENV: "development" });
+      assert.deepEqual(dev.map((r) => [r.statusCode, r.body]), [[200, "gone"], [404, "404"], [404, "404"]]);
+    } finally {
+      removeProject(dir);
+    }
+  });
+
   test("module load errors are reported as 500", () => {
     const dir = createProject({ "src/[index].js": /* js */ `export default () => "ok";` });
     try {
@@ -313,4 +413,36 @@ describe("development mode", () => {
       removeProject(dir);
     }
   });
+});
+
+describe("config variants", () => {
+  const variants = {
+    "sync functions, options without values": /* js */ `export default {
+      FASTIFY_SERVER_OPTIONS: () => undefined,
+      FASTIFY_SEND_OPTIONS: () => undefined,
+      FASTIFY_SERVER: (fastify) => fastify.get("/extra", async () => "extra"),
+    };`,
+    "async functions": /* js */ `export default {
+      FASTIFY_SERVER_OPTIONS: async () => ({}),
+      FASTIFY_SEND_OPTIONS: async () => ({}),
+      FASTIFY_SERVER: async (fastify) => fastify.get("/extra", async () => "extra"),
+    };`,
+    "plugins registered without await": /* js */ `export default {
+      FASTIFY_SERVER: (fastify) => fastify.register(async (instance) => {
+        await new Promise((r) => setTimeout(r, 10));
+        instance.get("/extra", async () => "extra");
+      }),
+    };`,
+  };
+  for (const [name, config] of Object.entries(variants)) {
+    test(name, () => {
+      const dir = createProject({ "jeasx.config.js": config, "src/[index].js": /* js */ `export default () => "home";` });
+      try {
+        assert.equal(cli(dir, ["build"]).status, 0);
+        assert.deepEqual(inject(dir, [{ url: "/" }, { url: "/extra" }]).map((r) => r.body), ["home", "extra"]);
+      } finally {
+        removeProject(dir);
+      }
+    });
+  }
 });

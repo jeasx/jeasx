@@ -65,7 +65,8 @@ export function cli(dir, args, { env, runtime = process.execPath } = {}) {
 
 /**
  * Injects requests into serverless.js loaded in a child process with the project as CWD.
- * A step may be a request (fastify inject options) or { write: files } to change files.
+ * A step may be a request (fastify inject options), { raw: true, url } for a real HTTP request,
+ * { parallel: [requests] } for concurrent requests, { write: files } or { remove: paths } to change files.
  * @param {string} dir
  * @param {Array<object>} steps
  * @param {Record<string, string>} [env]

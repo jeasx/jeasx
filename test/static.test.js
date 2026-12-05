@@ -36,6 +36,15 @@ const FILES = {
   "public/100%.txt": "percent",
   "public/a?b.txt": "question",
   "public/LICENSE": "no extension",
+  "public/folder/index.html": "folder index",
+  "public/empty.txt": "",
+  "public/[x].js": "public brackets",
+  "public/range.txt": "0123456789",
+  // Files and routes with the same path.
+  "public/clash.txt": "file wins",
+  "src/[clash.txt].js": /* js */ `export default () => "named route";`,
+  "public/both": "file wins too",
+  "src/both/[index].js": /* js */ `export default () => "index route";`,
 };
 
 for (const mode of ["production", "development"]) {
@@ -77,7 +86,27 @@ for (const mode of ["production", "development"]) {
       assert.equal(get("/[route].txt").body, "brackets in public");
     });
 
-    test("static files take precedence over [...path], but not over guards", () => {
+    test("only files are served: no folder index, no trailing slash", () => {
+      for (const url of ["/folder", "/folder/", "/style.css/"]) {
+        const response = get(url);
+        assert.deepEqual([response.statusCode, response.body], [404, "404 GET"], url);
+      }
+      assert.equal(get("/folder/index.html").body, "folder index");
+    });
+
+    test("empty files are served", () => {
+      const empty = get("/empty.txt");
+      assert.deepEqual([empty.statusCode, empty.body], [200, ""]);
+      assert.match(empty.headers["content-type"], /^text\/plain/);
+    });
+
+    test("files in public may be named like compiled routes", () => {
+      assert.equal(get("/[x].js").body, "public brackets");
+    });
+
+    test("static files take precedence over all routes but guards", () => {
+      assert.equal(get("/clash.txt").body, "file wins");
+      assert.equal(get("/both").body, "file wins too");
       assert.deepEqual([get("/private/secret.txt").statusCode, get("/private/secret.txt").body], [401, "denied"]);
       // Directories aren't files.
       assert.equal(get("/nested").body, "404 GET");
@@ -102,6 +131,20 @@ for (const mode of ["production", "development"]) {
       assert.equal(invalid.statusCode, 416);
       // Errors of fastifySend other than 404 belong to the file.
       assert.equal(get("/style.css", { headers: { "if-match": '"other"' } }).statusCode, 412);
+    });
+
+    test("more range and conditional requests", () => {
+      // Multiple ranges aren't combined into a multipart response.
+      const multiple = get("/range.txt", { headers: { range: "bytes=0-1,3-4" } });
+      assert.equal(multiple.statusCode, 200);
+      assert.equal(multiple.body, "0123456789");
+      const headRange = get("/range.txt", { method: "HEAD", headers: { range: "bytes=2-4" } });
+      assert.deepEqual([headRange.statusCode, headRange.body, headRange.headers["content-range"]], [206, "", "bytes 2-4/10"]);
+      const lastModified = get("/range.txt").headers["last-modified"];
+      const notModified = get("/range.txt", { headers: { "if-modified-since": lastModified } });
+      assert.deepEqual([notModified.statusCode, notModified.body], [304, ""]);
+      const modified = get("/range.txt", { headers: { "if-modified-since": new Date(0).toUTCString() } });
+      assert.deepEqual([modified.statusCode, modified.body], [200, "0123456789"]);
     });
 
     test("other methods are passed to routes", () => {

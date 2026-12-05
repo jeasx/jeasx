@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { cli, createProject, readManifest, removeProject } from "./support/helpers.js";
+import { setTimeout as sleep } from "node:timers/promises";
+import { cleanEnv, cli, createProject, readManifest, removeProject, ROOT } from "./support/helpers.js";
 
 const BUN = process.env.BUN || "bun";
 const HAS_BUN = spawnSync(BUN, ["--version"]).status === 0;
@@ -62,6 +64,42 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
       assert.deepEqual(manifest.routes, { "/[index]": "dist/[index].js", "/api/[items]": "dist/api/[items].js" });
       assert.deepEqual(Object.keys(manifest.files).sort(), ["/css/index.css", "/index.js"]);
     } finally {
+      removeProject(dir);
+    }
+  });
+
+  test("dev rebuilds once for a burst of changes and picks up new folders", async () => {
+    const dir = createProject({ "src/[index].js": /* js */ `export default () => "v0";` });
+    const child = spawn(BUN, [join(ROOT, "cli.js"), "dev"], {
+      cwd: dir,
+      env: cleanEnv({ PORT: "0", HOST: "127.0.0.1" }),
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let output = "";
+    child.stdout.on("data", (d) => (output += d));
+    child.stderr.on("data", (d) => (output += d));
+    const builds = () => output.match(/Done in/g)?.length ?? 0;
+    const waitFor = async (condition) => {
+      for (let i = 0; i < 100 && !condition(); i++) await sleep(50);
+      assert.ok(condition(), output);
+    };
+    try {
+      await waitFor(() => builds() === 1);
+      // Several saves in a row are debounced into one build.
+      for (let i = 1; i <= 5; i++) {
+        writeFileSync(join(dir, "src", "[index].js"), `export default () => "v${i}";`);
+      }
+      await waitFor(() => builds() === 2);
+      await sleep(300);
+      assert.equal(builds(), 2, output);
+      assert.match(readFileSync(join(dir, "dist", "[index].js"), "utf8"), /v5/);
+      // Folders created while watching are watched, too.
+      mkdirSync(join(dir, "src", "added"));
+      writeFileSync(join(dir, "src", "added", "[index].js"), /* js */ `export default () => "added";`);
+      await waitFor(() => existsSync(join(dir, "dist", "added", "[index].js")));
+    } finally {
+      child.kill("SIGTERM");
+      if (child.exitCode === null) await once(child, "exit");
       removeProject(dir);
     }
   });
