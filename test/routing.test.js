@@ -442,6 +442,28 @@ describe("development mode", () => {
   });
 });
 
+describe("project paths with special characters", () => {
+  test("config, routes and files are found", () => {
+    const dir = createProject(
+      {
+        "jeasx.config.js": /* js */ `export default { FASTIFY_SERVER: (fastify) => fastify.get("/config", async () => "config") };`,
+        "src/[index].js": /* js */ `export default () => "home";`,
+        "public/file.txt": "file",
+      },
+      " with space #1 100%",
+    );
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      for (const env of [{}, { NODE_ENV: "development" }]) {
+        const r = inject(dir, [{ url: "/" }, { url: "/config" }, { url: "/file.txt" }], env);
+        assert.deepEqual(r.map((response) => response.body), ["home", "config", "file"]);
+      }
+    } finally {
+      removeProject(dir);
+    }
+  });
+});
+
 describe("config variants", () => {
   const variants = {
     "sync functions, options without values": /* js */ `export default {

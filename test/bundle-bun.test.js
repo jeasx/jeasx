@@ -1,14 +1,12 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { cleanEnv, cli, createProject, readManifest, removeProject, ROOT } from "./support/helpers.js";
+import { BUN, cleanEnv, cli, createProject, HAS_BUN, inject, NODE, readManifest, removeProject, ROOT } from "./support/helpers.js";
 
-const BUN = process.env.BUN || "bun";
-const HAS_BUN = spawnSync(BUN, ["--version"]).status === 0;
 
 describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () => {
   const build = (dir) => cli(dir, ["build"], { runtime: BUN });
@@ -101,6 +99,28 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
       child.kill("SIGTERM");
       if (child.exitCode === null) await once(child, "exit");
       removeProject(dir);
+    }
+  });
+
+  test("builds of Bun and esbuild run on both Node and Bun", () => {
+    const files = {
+      "src/[index].jsx": /* jsx */ `export default ({ request }) => <p>{process.versions.bun ? "bun" : "node"} {request.path}</p>;`,
+      "src/index.js": /* js */ `console.log("browser");`,
+      "public/robots.txt": "robots",
+    };
+    for (const [bundler, server] of [[BUN, NODE], [NODE, BUN]]) {
+      const dir = createProject(files);
+      try {
+        const result = cli(dir, ["build"], { runtime: bundler });
+        assert.equal(result.status, 0, result.stdout + result.stderr);
+        const [page, browser, robots] = inject(dir, [{ url: "/" }, { url: "/index.js" }, { url: "/robots.txt" }], {}, server);
+        const runtime = server === BUN ? "bun" : "node";
+        assert.equal(page.body, `<p>${runtime} /</p>`, `built with ${bundler}`);
+        assert.match(browser.body, /browser/);
+        assert.equal(robots.body, "robots");
+      } finally {
+        removeProject(dir);
+      }
     }
   });
 

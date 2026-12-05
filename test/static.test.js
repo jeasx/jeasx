@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import { cli, createProject, inject, removeProject } from "./support/helpers.js";
+import { cli, createProject, inject, removeProject, ROOT } from "./support/helpers.js";
 
 const FILES = {
   "jeasx.config.js": /* js */ `export default {
@@ -195,6 +196,26 @@ for (const mode of ["production", "development"]) {
     });
   });
 }
+
+describe("files in folders named like routes", () => {
+  test("are served, as only the last path segment counts", () => {
+    const dir = createProject({ "src/[404].js": /* js */ `export default () => "404";` });
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      // E.g. written by a bundler plugin; the manifest is built again to include it.
+      mkdirSync(join(dir, "dist", "[x].d"));
+      writeFileSync(join(dir, "dist", "[x].d", "style.css"), "body{}");
+      assert.equal(spawnSync(process.execPath, [join(ROOT, "build-manifest.js")], { cwd: dir }).status, 0);
+      for (const env of [{}, { NODE_ENV: "development" }]) {
+        const [file, route] = inject(dir, [{ url: "/[x].d/style.css" }, { url: "/[x].d/[index].js" }], env);
+        assert.deepEqual([file.statusCode, file.body], [200, "body{}"]);
+        assert.equal(route.body, "404");
+      }
+    } finally {
+      removeProject(dir);
+    }
+  });
+});
 
 describe("static files added after build", () => {
   test("are served in development only; symlinks are skipped by the manifest", () => {

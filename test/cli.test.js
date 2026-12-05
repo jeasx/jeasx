@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { cli, createProject, readManifest, removeProject } from "./support/helpers.js";
+import { spawnSync } from "node:child_process";
 
 describe("cli", () => {
   test("prints usage and fails without a valid command", () => {
@@ -96,6 +97,43 @@ describe("cli", () => {
       assert.deepEqual(await readManifest(dir), {
         routes: { "/x/[a]": "dist/x/[a].js" },
         files: { "/plain.js": "dist/plain.js" },
+      });
+    } finally {
+      removeProject(dir);
+    }
+  });
+});
+
+describe("package", () => {
+  test("entry points of the exports map", () => {
+    // Projects in test/.tmp have no package.json, so "jeasx" resolves to this package.
+    const dir = createProject({
+      "check.js": /* js */ `import { createRequire } from "node:module";
+        import server from "jeasx";
+        import serverless from "jeasx/serverless";
+        import serverlessJs from "jeasx/serverless.js";
+        import env from "jeasx/env.js";
+        const tsconfig = createRequire(import.meta.url)("jeasx/tsconfig.json");
+        console.log(JSON.stringify({
+          same: server === serverless && server === serverlessJs,
+          fastify: typeof server.inject,
+          listening: server.server.listening,
+          env: typeof env,
+          jsx: tsconfig.compilerOptions.jsxImportSource,
+        }));
+        await server.close();`,
+    });
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      const result = spawnSync(process.execPath, ["check.js"], { cwd: dir, encoding: "utf8" });
+      assert.equal(result.status, 0, result.stderr);
+      assert.deepEqual(JSON.parse(result.stdout), {
+        same: true,
+        fastify: "function",
+        // Importing the package never starts the server.
+        listening: false,
+        env: "function",
+        jsx: "jsx-async-runtime",
       });
     } finally {
       removeProject(dir);

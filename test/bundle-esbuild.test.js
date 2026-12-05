@@ -88,6 +88,19 @@ describe("bundling with esbuild", () => {
     }
   });
 
+  test("the build announces esbuild and writes no color codes", () => {
+    const dir = createProject({ "src/[index].js": /* js */ `export default () => "x";` });
+    try {
+      // Without NO_COLOR, so only the bundler decides about colors (output isn't a terminal).
+      const result = cli(dir, ["build"], { runtime: NODE, env: { NO_COLOR: undefined } });
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stdout, /Bundling with esbuild v\d/);
+      assert.doesNotMatch(result.stdout + result.stderr, /\x1b\[/);
+    } finally {
+      removeProject(dir);
+    }
+  });
+
   test("development builds aren't minified", async () => {
     const dir = createProject({ "src/[index].js": /* js */ `export default function route() {\n  return "dev";\n}` });
     // "jeasx dev" keeps watching, so wait for the first build and stop it.

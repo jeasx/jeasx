@@ -6,6 +6,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 /** Node, even when the tests run with Bun (e.g. for esbuild specific tests). */
 export const NODE = process.versions.bun ? "node" : process.execPath;
 
+/** Bun, even when the tests run with Node; HAS_BUN tells if it is installed. */
+export const BUN = process.versions.bun ? process.execPath : process.env.BUN || "bun";
+export const HAS_BUN = spawnSync(BUN, ["--version"]).status === 0;
+
 export const ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const TMP = join(ROOT, "test", ".tmp");
 
@@ -16,9 +20,10 @@ const TSCONFIG = JSON.stringify({
 /**
  * Creates a project inside the repository (so node_modules resolve) and returns its path.
  * @param {Record<string, string>} files
+ * @param {string} [suffix] appended to the directory name, e.g. to test special characters
  */
-export function createProject(files) {
-  const dir = join(TMP, `${process.pid}-${Math.random().toString(36).slice(2)}`);
+export function createProject(files, suffix = "") {
+  const dir = join(TMP, `${process.pid}-${Math.random().toString(36).slice(2)}${suffix}`);
   writeFiles(dir, { "jeasx.config.js": "export default {};", "tsconfig.json": TSCONFIG, ...files });
   return dir;
 }
@@ -36,7 +41,10 @@ export function removeProject(dir) {
   rmSync(dir, { recursive: true, force: true });
 }
 
-/** Clean environment without NODE_ENV inherited from the test runner. */
+/**
+ * Clean environment without NODE_ENV inherited from the test runner.
+ * Variables passed as undefined are removed.
+ */
 export function cleanEnv(env = {}) {
   const result = { ...process.env, ...env };
   if (!("NODE_ENV" in env)) delete result.NODE_ENV;
@@ -46,6 +54,9 @@ export function cleanEnv(env = {}) {
     if (key === "FORCE_COLOR") delete result[key];
   }
   if (!("NO_COLOR" in env)) result.NO_COLOR = "1";
+  for (const [key, value] of Object.entries(env)) {
+    if (value === undefined) delete result[key];
+  }
   return result;
 }
 
@@ -70,11 +81,12 @@ export function cli(dir, args, { env, runtime = process.execPath } = {}) {
  * @param {string} dir
  * @param {Array<object>} steps
  * @param {Record<string, string>} [env]
+ * @param {string} [runtime] Node or Bun, to serve with another runtime than the tests run with
  * @returns {Array<{ statusCode: number, headers: Record<string, any>, body: string }>}
  */
-export function inject(dir, steps, env = {}) {
+export function inject(dir, steps, env = {}, runtime = process.execPath) {
   const result = spawnSync(
-    process.execPath,
+    runtime,
     [join(ROOT, "test", "support", "inject.js"), JSON.stringify(steps)],
     { cwd: dir, env: cleanEnv(env), encoding: "utf8" },
   );

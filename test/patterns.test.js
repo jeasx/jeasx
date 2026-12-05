@@ -199,6 +199,9 @@ const APP_FILES = {
   "src/[...guard].js": /* js */ `export default function ({ request, reply }) {
     this.request = request;
     if (request.path === "/old") return reply.redirect("/new");
+    if (request.path === "/guard-fail") {
+      throw Object.assign(new Error("Guard says no"), { statusCode: 409 });
+    }
     if (request.path.startsWith("/admin") && request.headers.authorization !== "Basic secret") {
       reply.header("www-authenticate", 'Basic realm="Restricted Area"');
       reply.status(401);
@@ -269,6 +272,9 @@ for (const mode of ["production", "development"]) {
       const client = get("/fail?client=1", { headers: { accept: "application/json" } });
       assert.deepEqual([client.statusCode, client.body], [422, '{"error":"Invalid table"}']);
       assert.match(client.headers["content-type"], /^application\/json/);
+      // Errors of guards go to the error handler, too.
+      const guard = get("/guard-fail");
+      assert.deepEqual([guard.statusCode, guard.body], [409, "Guard says no"]);
     });
 
     test("basic auth guard answers with 401 and a string", () => {

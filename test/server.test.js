@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -33,6 +33,24 @@ async function startServer(dir, command, env = {}) {
   }
   child.kill("SIGKILL");
   throw new Error(`server didn't start:\n${output}`);
+}
+
+/** Starts the cli without waiting for the server, e.g. to send signals while it is booting. */
+function spawnCli(dir, command, env = {}) {
+  const child = spawn(process.execPath, [join(ROOT, "cli.js"), command], {
+    cwd: dir,
+    env: cleanEnv({ PORT: "0", HOST: "127.0.0.1", ...env }),
+    stdio: "pipe",
+  });
+  let output = "";
+  child.stdout.on("data", (d) => (output += d));
+  child.stderr.on("data", (d) => (output += d));
+  const exit = new Promise((resolve) => child.on("exit", (code, signal) => resolve({ code, signal })));
+  const waitForOutput = async (text) => {
+    for (let i = 0; i < 100 && !output.includes(text); i++) await sleep(50);
+    assert.ok(output.includes(text), output);
+  };
+  return { child, exit, waitForOutput, output: () => output };
 }
 
 describe("servers", () => {
@@ -71,6 +89,7 @@ describe("servers", () => {
 
   test("dev builds, serves from localhost and rebuilds on changes", async () => {
     const dir = createProject({
+      "dist/stale.txt": "stale",
       ".env.development": "GREETING=dev-env",
       "src/[index].js": /* js */ `export default () => "v1 " + process.env.NODE_ENV + " " + process.env.GREETING;`,
     });
@@ -78,6 +97,8 @@ describe("servers", () => {
     try {
       server = await startServer(dir, "dev");
       assert.equal(await (await fetch(server.url("/"))).text(), "v1 development dev-env");
+      // dist is cleaned before the first build.
+      assert.equal(existsSync(join(dir, "dist", "stale.txt")), false);
       writeFileSync(join(dir, "src", "[index].js"), /* js */ `export default () => "v2";`);
       writeFileSync(join(dir, "src", "[new].js"), /* js */ `export default () => "new";`);
       let body;
@@ -89,6 +110,11 @@ describe("servers", () => {
       assert.deepEqual(body, ["v2", "new"]);
       // The bundler is announced.
       assert.match(server.output(), process.versions.bun ? /Bundling with Bun/ : /Bundling with esbuild/);
+      // The server stops cleanly while the bundler is watching.
+      server.child.kill("SIGTERM");
+      const [code, signal] = await once(server.child, "exit");
+      assert.deepEqual([code, signal], [0, null], server.output());
+      server = undefined;
     } finally {
       server?.child.kill("SIGTERM");
       if (server) await once(server.child, "exit");
@@ -181,6 +207,87 @@ describe("servers", () => {
       const [code] = await once(child, "exit");
       assert.equal(code, 0, output);
       assert.equal(output.trim(), "200 serverless /");
+    } finally {
+      removeProject(dir);
+    }
+  });
+
+  test("dev starts in a project without src", async () => {
+    const dir = createProject({});
+    let server;
+    try {
+      server = await startServer(dir, "dev");
+      assert.equal((await fetch(server.url("/"))).status, 404);
+      assert.ok(existsSync(join(dir, "src")));
+    } finally {
+      server?.child.kill("SIGTERM");
+      if (server) await once(server.child, "exit");
+      removeProject(dir);
+    }
+  });
+
+  test("signals received while the server is booting are handled", async () => {
+    // onReady hooks run within listen(), after start.js registered its signal handlers.
+    const dir = createProject({
+      "jeasx.config.js": /* js */ `export default {
+        FASTIFY_SERVER: (fastify) => fastify.addHook("onReady", async () => {
+          console.log("booting");
+          await new Promise((r) => setTimeout(r, 1000));
+        }),
+      };`,
+    });
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      const server = spawnCli(dir, "start");
+      await server.waitForOutput("booting");
+      server.child.kill("SIGTERM");
+      // Unhandled, SIGTERM would kill the process (signal "SIGTERM").
+      assert.deepEqual(await server.exit, { code: 0, signal: null }, server.output());
+    } finally {
+      removeProject(dir);
+    }
+  });
+
+  test("a failing shutdown is logged and exits with status 1", async () => {
+    const dir = createProject({
+      "jeasx.config.js": /* js */ `export default {
+        FASTIFY_SERVER: (fastify) => fastify
+          .addHook("onReady", async () => console.log("ready"))
+          .addHook("onClose", async () => { throw new Error("close failed"); }),
+      };`,
+    });
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      const server = spawnCli(dir, "start");
+      await server.waitForOutput("ready");
+      server.child.kill("SIGTERM");
+      assert.deepEqual(await server.exit, { code: 1, signal: null });
+      assert.match(server.output(), /close failed/);
+      // Logged, not a crash from an unhandled rejection (which ends with the runtime version).
+      assert.doesNotMatch(server.output(), /(Node\.js|Bun) v\d/);
+    } finally {
+      removeProject(dir);
+    }
+  });
+
+  test("a second Ctrl+C kills a hanging shutdown", async () => {
+    // The open timer keeps the process alive, so the shutdown really hangs.
+    const dir = createProject({
+      "jeasx.config.js": /* js */ `export default {
+        FASTIFY_SERVER: (fastify) => fastify
+          .addHook("onReady", async () => console.log("ready"))
+          .addHook("onClose", () => new Promise(() => setInterval(() => {}, 1000))),
+      };`,
+    });
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      const server = spawnCli(dir, "start");
+      await server.waitForOutput("ready");
+      server.child.kill("SIGINT");
+      await sleep(300);
+      assert.equal(server.child.exitCode, null, "the first Ctrl+C waits for the shutdown");
+      server.child.kill("SIGINT");
+      assert.deepEqual(await server.exit, { code: null, signal: "SIGINT" });
     } finally {
       removeProject(dir);
     }
