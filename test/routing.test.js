@@ -75,7 +75,7 @@ const FILES = {
   "src/falsy/[empty].js": /* js */ `export default () => "";`,
   "src/falsy/[false].js": /* js */ `export default () => false;`,
   "src/falsy/[zero].js": /* js */ `export default () => 0;`,
-  "src/segments/[...path].js": /* js */ `export default ({ request }) => request.path;`,
+  "src/segments/[...path].js": /* js */ `export default ({ request }) => request.path + " " + request.url;`,
   "src/[hello world].js": /* js */ `export default () => "spaced route";`,
   "src/[über].js": /* js */ `export default () => "unicode route";`,
   "src/[v1.2].js": /* js */ `export default () => "dotted route";`,
@@ -194,10 +194,11 @@ for (const mode of ["production", "development"]) {
       assert.deepEqual([zero.statusCode, zero.body], [200, "0"]);
     });
 
-    test("encoded slashes become path separators, plus signs stay", () => {
+    test("encoded slashes are path separators, request.url keeps the raw form", () => {
+      // Routes are files, whose names can't contain a slash, so a segment can't either.
       const [slash, plus] = getAll([{ url: "/segments/a%2Fb" }, { url: "/segments/a+b" }]);
-      assert.equal(slash.body, "/segments/a/b");
-      assert.equal(plus.body, "/segments/a+b");
+      assert.equal(slash.body, "/segments/a/b /segments/a%2Fb");
+      assert.equal(plus.body, "/segments/a+b /segments/a+b");
     });
 
     test("route names may contain spaces, unicode and dots", () => {
