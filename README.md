@@ -56,7 +56,7 @@ tests run twice, against the production build and in development mode.
 | `routing.test.js`        | Route resolution, guards, `this` context, response types, path checks    |
 | `jsx.test.js`            | JSX rendering, streaming, response handlers, errors while streaming      |
 | `static.test.js`         | Static files from `public` and `dist`, caching headers, ranges, dotfiles |
-| `patterns.test.js`       | Patterns of the [Jeasx Expo](https://expo.jeasx.dev) examples            |
+| `patterns.test.js`       | Common patterns of Jeasx apps                                            |
 | `cli.test.js`            | CLI commands and the manifest                                            |
 | `bundle-esbuild.test.js` | esbuild bundling (always with Node)                                      |
 | `bundle-bun.test.js`     | Bun bundling (skipped without Bun)                                       |

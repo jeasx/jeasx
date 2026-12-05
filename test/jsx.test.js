@@ -30,7 +30,7 @@ const FILES = {
   "src/layout/[index].jsx": /* jsx */ `import Layout from "../Layout";
     export default () => <Layout title="Home"><main>content</main></Layout>;`,
   "src/attributes/[index].jsx": /* jsx */ `export default () => (
-    <div id="x" class={["a", "b"].join(" ")} hidden={true} draggable={false} data-n={1} style="color:red">
+    <div id="x" class={["a", "b"].join(" ")} hidden={true} inert={false} data-n={1} style="color:red">
       <input disabled /><br />
     </div>
   );`,
@@ -131,6 +131,7 @@ for (const mode of ["production", "development"]) {
       );
     });
 
+    // Only real boolean attributes: enumerated ones like draggable or aria-* treat "false" as a value.
     test("renders attributes, void elements and booleans", () => {
       assert.equal(
         get("/attributes").body,

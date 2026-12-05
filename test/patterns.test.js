@@ -1,4 +1,4 @@
-// Patterns used by the example routes of jeasx-expo.
+// Common patterns of Jeasx apps.
 import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { cli, createProject, inject, removeProject } from "./support/helpers.js";
@@ -84,7 +84,7 @@ const FILES = {
 };
 
 for (const mode of ["production", "development"]) {
-  describe(`jeasx-expo patterns (${mode})`, () => {
+  describe(`app patterns (${mode})`, () => {
     let dir;
     const env = mode === "development" ? { NODE_ENV: "development" } : {};
     const get = (url, extra = {}) => inject(dir, [{ url, ...extra }], env)[0];
@@ -167,6 +167,135 @@ for (const mode of ["production", "development"]) {
     test("routes can hijack the connection", () => {
       const response = get("/hijack", { raw: true });
       assert.deepEqual([response.statusCode, response.headers["content-type"], response.body], [299, "text/x-raw", "hijacked"]);
+    });
+  });
+}
+
+// Patterns which configure Fastify: url rewriting, error handlers, hooks and caching.
+const APP_FILES = {
+  "jeasx.config.js": /* js */ `export default {
+    FASTIFY_SERVER_OPTIONS: () => ({
+      // Cache busting ("/index~abc123.css") and clean urls ("/about.html").
+      rewriteUrl: (req) => req.url.replace(/~[a-z0-9]*\\./, ".").replace(/\\.html(?=\\?|$)/, ""),
+    }),
+    FASTIFY_SEND_OPTIONS: () => ({ immutable: true, maxAge: "365d" }),
+    FASTIFY_SERVER: (fastify) => fastify
+      .setErrorHandler(async (error, request, reply) => {
+        const status = error.statusCode >= 400 ? error.statusCode : 500;
+        const message = status >= 500 ? "Internal server error" : error.message;
+        if (String(request.headers.accept).includes("application/json")) {
+          reply.status(status).type("application/json");
+          return JSON.stringify({ error: message });
+        }
+        reply.status(status).type("text/plain; charset=utf-8");
+        return message;
+      })
+      // Security headers for all responses, unless a route sets its own.
+      .addHook("onSend", async (_request, reply) => {
+        if (!reply.hasHeader("x-frame-options")) reply.header("x-frame-options", "DENY");
+      }),
+  };`,
+  "public/index.css": "body{}",
+  "src/[...guard].js": /* js */ `export default function ({ request, reply }) {
+    this.request = request;
+    if (request.path === "/old") return reply.redirect("/new");
+    if (request.path.startsWith("/admin") && request.headers.authorization !== "Basic secret") {
+      reply.header("www-authenticate", 'Basic realm="Restricted Area"');
+      reply.status(401);
+      return "Access denied!";
+    }
+  }`,
+  "src/[404].jsx": /* jsx */ `export default function () { return <h1>Not found: {this.request.path}</h1>; }`,
+  "src/[new].js": /* js */ `export default () => "new";`,
+  "src/[about].js": /* js */ `export default ({ request }) => "about " + request.url;`,
+  "src/admin/[index].jsx": /* jsx */ `export default () => <p>admin</p>;`,
+  "src/favicon/[...path].js": /* js */ `export default ({ request, reply }) => {
+    if (!/^[a-z0-9-]+(\\.[a-z0-9-]+)+$/.test(request.path.slice("/favicon/".length))) {
+      reply.status(404);
+      return;
+    }
+    return new Response("icon", { headers: { "content-type": "image/x-icon" } });
+  };`,
+  "src/fail/[index].js": /* js */ `export default ({ request }) => {
+    const error = new Error(request.query.client ? "Invalid table" : "database is locked");
+    if (request.query.client) error.statusCode = 422;
+    throw error;
+  };`,
+  "src/api/[books.json].js": /* js */ `export default ({ reply }) => {
+    reply.header("access-control-allow-origin", "*");
+    return [{ title: "Book" }];
+  };`,
+  "src/[download].js": /* js */ `export default ({ reply }) => {
+    reply.header("content-type", "application/pdf").header("x-frame-options", "SAMEORIGIN");
+    return Buffer.from("%PDF-1.7");
+  };`,
+};
+
+for (const mode of ["production", "development"]) {
+  describe(`app patterns with Fastify configuration (${mode})`, () => {
+    let dir;
+    const env = mode === "development" ? { NODE_ENV: "development" } : {};
+    const get = (url, extra = {}) => inject(dir, [{ url, ...extra }], env)[0];
+
+    before(() => {
+      dir = createProject(APP_FILES);
+      const result = cli(dir, ["build"]);
+      assert.equal(result.status, 0, result.stderr);
+    });
+    after(() => removeProject(dir));
+
+    test("rewritten urls are used for static files and routes", () => {
+      const css = get("/index~abc123.css");
+      assert.deepEqual([css.statusCode, css.body], [200, "body{}"]);
+      // request.url and request.path are the rewritten url.
+      assert.equal(get("/about.html?x=1").body, "about /about?x=1");
+    });
+
+    test("send options set caching headers of static files", () => {
+      assert.equal(get("/index.css").headers["cache-control"], "public, max-age=31536000, immutable");
+    });
+
+    test("hooks apply to routes, static files, 404s and errors", () => {
+      for (const url of ["/new", "/index.css", "/missing", "/fail"]) {
+        assert.equal(get(url).headers["x-frame-options"], "DENY", url);
+      }
+      // Routes may set their own header.
+      assert.equal(get("/download").headers["x-frame-options"], "SAMEORIGIN");
+    });
+
+    test("errors of routes are answered by a custom error handler", () => {
+      const server = get("/fail");
+      assert.deepEqual([server.statusCode, server.body, server.headers["content-type"]], [500, "Internal server error", "text/plain; charset=utf-8"]);
+      const client = get("/fail?client=1", { headers: { accept: "application/json" } });
+      assert.deepEqual([client.statusCode, client.body], [422, '{"error":"Invalid table"}']);
+      assert.match(client.headers["content-type"], /^application\/json/);
+    });
+
+    test("basic auth guard answers with 401 and a string", () => {
+      const denied = get("/admin");
+      assert.deepEqual([denied.statusCode, denied.body, denied.headers["www-authenticate"]], [401, "Access denied!", 'Basic realm="Restricted Area"']);
+      assert.equal(denied.headers["content-type"], "text/html; charset=utf-8");
+      assert.equal(get("/admin", { headers: { authorization: "Basic secret" } }).body, "<p>admin</p>");
+    });
+
+    test("a guard can redirect", () => {
+      const response = get("/old");
+      assert.deepEqual([response.statusCode, response.headers.location], [302, "/new"]);
+    });
+
+    test("a [...path] route setting 404 without a response is answered by [404]", () => {
+      const invalid = get("/favicon/not_a_domain");
+      assert.deepEqual([invalid.statusCode, invalid.body], [404, "<h1>Not found: /favicon/not_a_domain</h1>"]);
+      const valid = get("/favicon/example.com");
+      assert.deepEqual([valid.statusCode, valid.body, valid.headers["content-type"]], [200, "icon", "image/x-icon"]);
+    });
+
+    test("routes named like files answer with JSON and binary data", () => {
+      const books = get("/api/books.json");
+      assert.deepEqual([books.body, books.headers["access-control-allow-origin"]], ['[{"title":"Book"}]', "*"]);
+      assert.match(books.headers["content-type"], /^application\/json/);
+      const pdf = get("/download");
+      assert.deepEqual([pdf.body, pdf.headers["content-type"]], ["%PDF-1.7", "application/pdf"]);
     });
   });
 }

@@ -228,7 +228,7 @@ for (const mode of ["production", "development"]) {
       assert.deepEqual([head.statusCode, head.body], [200, ""]);
     });
 
-    test("patterns from jeasx-expo", () => {
+    test("common response patterns", () => {
       const health = get("/health");
       assert.deepEqual([health.statusCode, health.body], [200, '{"status":"ok"}']);
       assert.match(health.headers["content-type"], /^application\/json/);

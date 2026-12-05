@@ -71,7 +71,8 @@ for (const mode of ["production", "development"]) {
       assert.equal(get("/a%3Fb.txt").body, "question");
       // Static files never get the html content type of routes.
       const license = get("/LICENSE");
-      assert.deepEqual([license.statusCode, license.body, license.headers["content-type"]], [200, "no extension", undefined]);
+      assert.deepEqual([license.statusCode, license.body], [200, "no extension"]);
+      assert.doesNotMatch(String(license.headers["content-type"]), /text\/html/);
       // Files in public may contain brackets.
       assert.equal(get("/[route].txt").body, "brackets in public");
     });

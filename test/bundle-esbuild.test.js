@@ -70,6 +70,24 @@ describe("bundling with esbuild", () => {
     }
   });
 
+  test("server routes in src/routes are served from the root, next to browser entries in src", async () => {
+    // Server and browser builds compute their roots separately.
+    const dir = createProject({
+      "src/routes/[index].ts": /* ts */ `export default () => "home";`,
+      "src/routes/api/[items].ts": /* ts */ `export default () => [];`,
+      "src/index.ts": /* ts */ `console.log("browser");`,
+      "src/css/index.css": /* css */ `body { margin: 0 }`,
+    });
+    try {
+      assert.equal(cli(dir, ["build"], { runtime: NODE }).status, 0);
+      const manifest = await readManifest(dir);
+      assert.deepEqual(manifest.routes, { "/[index]": "dist/[index].js", "/api/[items]": "dist/api/[items].js" });
+      assert.deepEqual(Object.keys(manifest.files).sort(), ["/css/index.css", "/index.js"]);
+    } finally {
+      removeProject(dir);
+    }
+  });
+
   test("development builds aren't minified", async () => {
     const dir = createProject({ "src/[index].js": /* js */ `export default function route() {\n  return "dev";\n}` });
     // "jeasx dev" keeps watching, so wait for the first build and stop it.
