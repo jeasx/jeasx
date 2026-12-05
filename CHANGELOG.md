@@ -9,18 +9,6 @@
   need no extra dependencies: run `npm test` for Node.js and `bun test` for
   Bun.
 
-- **Extend `tsconfig.json` with a relative path.** Bun doesn't resolve a
-  package name in `extends`, so a `tsconfig.json` with
-  `"extends": "jeasx/tsconfig.json"` makes Bun compile JSX for React (and
-  fail with "Cannot find package 'react'"). Use the relative path instead,
-  which works with esbuild and Bun (the quickstart template already does):
-
-  ```json
-  {
-    "extends": "./node_modules/jeasx/tsconfig.json"
-  }
-  ```
-
 ### 🐛 Fixes
 
 - **Urls in absolute form are routed by their path.** A request like
