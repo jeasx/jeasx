@@ -5,7 +5,16 @@ import { existsSync, mkdirSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { cleanEnv, cli, createProject, inject, NODE, readManifest, removeProject, ROOT } from "./support/helpers.js";
+import {
+  cleanEnv,
+  cli,
+  createProject,
+  inject,
+  NODE,
+  readManifest,
+  removeProject,
+  ROOT,
+} from "./support/helpers.js";
 
 // The jeasx cli bundles with esbuild on Node, so these tests always run with Node
 // (also with "bun test"). Bun uses its own bundler (see bundle-bun.test.js).
@@ -49,11 +58,17 @@ describe("bundling with esbuild", () => {
       const files = Object.keys(manifest.files).sort();
       const asset = files.find((f) => /^\/img-[A-Z0-9]+\.png$/.test(f));
       assert.ok(asset, files.join());
-      assert.deepEqual(files, ["/.well-known/x.txt", asset, "/index.js", "/robots.txt", "/sub/index.css"].sort());
+      assert.deepEqual(
+        files,
+        ["/.well-known/x.txt", asset, "/index.js", "/robots.txt", "/sub/index.css"].sort(),
+      );
       assert.equal(manifest.files["/index.js"], "dist/index.js");
       assert.equal(manifest.files["/robots.txt"], "public/robots.txt");
       // The asset is referenced with the public path.
-      assert.match(readFileSync(join(dir, "dist", "[page].css"), "utf8"), new RegExp(`url\\("?${asset.replace(".", "\\.")}"?\\)`));
+      assert.match(
+        readFileSync(join(dir, "dist", "[page].css"), "utf8"),
+        new RegExp(`url\\("?${asset.replace(".", "\\.")}"?\\)`),
+      );
     } finally {
       removeProject(dir);
     }
@@ -81,7 +96,10 @@ describe("bundling with esbuild", () => {
     try {
       assert.equal(cli(dir, ["build"], { runtime: NODE }).status, 0);
       const manifest = await readManifest(dir);
-      assert.deepEqual(manifest.routes, { "/[index]": "dist/[index].js", "/api/[items]": "dist/api/[items].js" });
+      assert.deepEqual(manifest.routes, {
+        "/[index]": "dist/[index].js",
+        "/api/[items]": "dist/api/[items].js",
+      });
       assert.deepEqual(Object.keys(manifest.files).sort(), ["/css/index.css", "/index.js"]);
     } finally {
       removeProject(dir);
@@ -117,7 +135,10 @@ describe("bundling with esbuild", () => {
       assert.doesNotMatch(browser, /top-secret-value/);
       assert.match(browser, /public-value/);
       // Server routes read environment variables at runtime, they aren't baked into dist.
-      assert.doesNotMatch(readFileSync(join(dir, "dist", "[index].js"), "utf8"), /top-secret-value/);
+      assert.doesNotMatch(
+        readFileSync(join(dir, "dist", "[index].js"), "utf8"),
+        /top-secret-value/,
+      );
       assert.equal(inject(dir, [{ url: "/" }])[0].body, "top-secret-value");
     } finally {
       removeProject(dir);
@@ -158,7 +179,9 @@ describe("bundling with esbuild", () => {
   });
 
   test("development builds aren't minified", async () => {
-    const dir = createProject({ "src/[index].js": `export default function route() {\n  return "dev";\n}` });
+    const dir = createProject({
+      "src/[index].js": `export default function route() {\n  return "dev";\n}`,
+    });
     // "jeasx dev" keeps watching, so wait for the first build and stop it.
     const child = spawn(NODE, [join(ROOT, "cli.js"), "dev"], {
       cwd: dir,

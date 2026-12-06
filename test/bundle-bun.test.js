@@ -5,8 +5,18 @@ import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { BUN, cleanEnv, cli, createProject, HAS_BUN, inject, NODE, readManifest, removeProject, ROOT } from "./support/helpers.js";
-
+import {
+  BUN,
+  cleanEnv,
+  cli,
+  createProject,
+  HAS_BUN,
+  inject,
+  NODE,
+  readManifest,
+  removeProject,
+  ROOT,
+} from "./support/helpers.js";
 
 describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () => {
   const build = (dir) => cli(dir, ["build"], { runtime: BUN });
@@ -31,7 +41,10 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
       assert.match(server, /from\s*"fastify"/);
       assert.ok(existsSync(join(dir, "dist", "a", "b", "[...path].js")));
       assert.match(readFileSync(join(dir, "dist", "index.js"), "utf8"), /browser-marker/);
-      assert.match(readFileSync(join(dir, "dist", ".jeasx.manifest.js"), "utf8"), /"\/a\/b\/\[\.\.\.path\]":"dist\/a\/b\/\[\.\.\.path\]\.js"/);
+      assert.match(
+        readFileSync(join(dir, "dist", ".jeasx.manifest.js"), "utf8"),
+        /"\/a\/b\/\[\.\.\.path\]":"dist\/a\/b\/\[\.\.\.path\]\.js"/,
+      );
     } finally {
       removeProject(dir);
     }
@@ -59,7 +72,10 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
     try {
       assert.equal(build(dir).status, 0);
       const manifest = await readManifest(dir);
-      assert.deepEqual(manifest.routes, { "/[index]": "dist/[index].js", "/api/[items]": "dist/api/[items].js" });
+      assert.deepEqual(manifest.routes, {
+        "/[index]": "dist/[index].js",
+        "/api/[items]": "dist/api/[items].js",
+      });
       assert.deepEqual(Object.keys(manifest.files).sort(), ["/css/index.css", "/index.js"]);
     } finally {
       removeProject(dir);
@@ -108,12 +124,20 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
       "src/index.js": `console.log("browser");`,
       "public/robots.txt": "robots",
     };
-    for (const [bundler, server] of [[BUN, NODE], [NODE, BUN]]) {
+    for (const [bundler, server] of [
+      [BUN, NODE],
+      [NODE, BUN],
+    ]) {
       const dir = createProject(files);
       try {
         const result = cli(dir, ["build"], { runtime: bundler });
         assert.equal(result.status, 0, result.stdout + result.stderr);
-        const [page, browser, robots] = inject(dir, [{ url: "/" }, { url: "/index.js" }, { url: "/robots.txt" }], {}, server);
+        const [page, browser, robots] = inject(
+          dir,
+          [{ url: "/" }, { url: "/index.js" }, { url: "/robots.txt" }],
+          {},
+          server,
+        );
         const runtime = server === BUN ? "bun" : "node";
         assert.equal(page.body, `<p>${runtime} /</p>`, `built with ${bundler}`);
         assert.match(browser.body, /browser/);
@@ -140,7 +164,10 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
       assert.doesNotMatch(browser, /top-secret-value/);
       assert.match(browser, /public-value/);
       // Server routes read environment variables at runtime, they aren't baked into dist.
-      assert.doesNotMatch(readFileSync(join(dir, "dist", "[index].js"), "utf8"), /top-secret-value/);
+      assert.doesNotMatch(
+        readFileSync(join(dir, "dist", "[index].js"), "utf8"),
+        /top-secret-value/,
+      );
       assert.equal(inject(dir, [{ url: "/" }])[0].body, "top-secret-value");
     } finally {
       removeProject(dir);

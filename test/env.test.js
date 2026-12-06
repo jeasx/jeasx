@@ -13,7 +13,9 @@ function loadEnv(files, env = {}) {
   const dir = createProject(files);
   try {
     // Bun loads .env files on its own at startup with other rules, so disable it to test env().
-    const args = process.versions.bun ? ["--no-env-file", "-e", SCRIPT] : ["--input-type=module", "-e", SCRIPT];
+    const args = process.versions.bun
+      ? ["--no-env-file", "-e", SCRIPT]
+      : ["--input-type=module", "-e", SCRIPT];
     const result = spawnSync(process.execPath, args, {
       cwd: dir,
       env: cleanEnv(env),
@@ -48,7 +50,13 @@ describe("env", () => {
       F: "process",
     });
     // Without NODE_ENV, environment specific files are ignored.
-    assert.deepEqual(loadEnv(files), { A: "local", B: "local", C: "local", D: "env", E: "defaults" });
+    assert.deepEqual(loadEnv(files), {
+      A: "local",
+      B: "local",
+      C: "local",
+      D: "env",
+      E: "defaults",
+    });
     // Variables from the environment always win.
     assert.equal(loadEnv(files, { NODE_ENV: "test", A: "process" }).A, "process");
   });
@@ -84,6 +92,9 @@ describe("env", () => {
   });
 
   test("an empty NODE_ENV loads no environment specific files", () => {
-    assert.deepEqual(loadEnv({ ".env..local": "A=wrong", ".env.": "B=wrong", ".env": "C=env" }, { NODE_ENV: "" }), { C: "env" });
+    assert.deepEqual(
+      loadEnv({ ".env..local": "A=wrong", ".env.": "B=wrong", ".env": "C=env" }, { NODE_ENV: "" }),
+      { C: "env" },
+    );
   });
 });

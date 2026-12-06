@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { cli, createProject, readManifest, removeProject } from "./support/helpers.js";
-import { spawnSync } from "node:child_process";
 
 describe("cli", () => {
   test("prints usage and fails without a valid command", () => {
@@ -64,9 +64,15 @@ describe("cli", () => {
     });
     try {
       assert.equal(cli(dir, ["build"]).status, 0);
-      const first = [await readManifest(dir), readFileSync(join(dir, "dist", "[index].js"), "utf8")];
+      const first = [
+        await readManifest(dir),
+        readFileSync(join(dir, "dist", "[index].js"), "utf8"),
+      ];
       assert.equal(cli(dir, ["build"]).status, 0);
-      const second = [await readManifest(dir), readFileSync(join(dir, "dist", "[index].js"), "utf8")];
+      const second = [
+        await readManifest(dir),
+        readFileSync(join(dir, "dist", "[index].js"), "utf8"),
+      ];
       assert.deepEqual(second, first);
     } finally {
       removeProject(dir);
@@ -93,7 +99,10 @@ describe("cli", () => {
       writeFileSync(join(dir, "dist", "plain.js"), "");
       const { spawnSync } = await import("node:child_process");
       const { ROOT } = await import("./support/helpers.js");
-      assert.equal(spawnSync(process.execPath, [join(ROOT, "build-manifest.js")], { cwd: dir }).status, 0);
+      assert.equal(
+        spawnSync(process.execPath, [join(ROOT, "build-manifest.js")], { cwd: dir }).status,
+        0,
+      );
       assert.deepEqual(await readManifest(dir), {
         routes: { "/x/[a]": "dist/x/[a].js" },
         files: { "/plain.js": "dist/plain.js" },

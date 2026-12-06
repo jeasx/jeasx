@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { cli, createProject, inject, removeProject, ROOT } from "./support/helpers.js";
@@ -134,13 +134,20 @@ for (const mode of ["production", "development"]) {
     test("static files take precedence over all routes but guards", () => {
       assert.equal(get("/clash.txt").body, "file wins");
       assert.equal(get("/both").body, "file wins too");
-      assert.deepEqual([get("/private/secret.txt").statusCode, get("/private/secret.txt").body], [401, "denied"]);
+      assert.deepEqual(
+        [get("/private/secret.txt").statusCode, get("/private/secret.txt").body],
+        [401, "denied"],
+      );
       // Directories aren't files.
       assert.equal(get("/nested").body, "404 GET");
     });
 
     test("file streams are closed if a route answers instead of the file", () => {
-      const [guarded, check] = inject(dir, [{ url: "/leak/file.txt" }, { url: "/leak-check" }], env);
+      const [guarded, check] = inject(
+        dir,
+        [{ url: "/leak/file.txt" }, { url: "/leak-check" }],
+        env,
+      );
       assert.equal(guarded.body, "answered by guard");
       assert.equal(check.body, "true");
     });
@@ -166,11 +173,16 @@ for (const mode of ["production", "development"]) {
       assert.equal(multiple.statusCode, 200);
       assert.equal(multiple.body, "0123456789");
       const headRange = get("/range.txt", { method: "HEAD", headers: { range: "bytes=2-4" } });
-      assert.deepEqual([headRange.statusCode, headRange.body, headRange.headers["content-range"]], [206, "", "bytes 2-4/10"]);
+      assert.deepEqual(
+        [headRange.statusCode, headRange.body, headRange.headers["content-range"]],
+        [206, "", "bytes 2-4/10"],
+      );
       const lastModified = get("/range.txt").headers["last-modified"];
       const notModified = get("/range.txt", { headers: { "if-modified-since": lastModified } });
       assert.deepEqual([notModified.statusCode, notModified.body], [304, ""]);
-      const modified = get("/range.txt", { headers: { "if-modified-since": new Date(0).toUTCString() } });
+      const modified = get("/range.txt", {
+        headers: { "if-modified-since": new Date(0).toUTCString() },
+      });
       assert.deepEqual([modified.statusCode, modified.body], [200, "0123456789"]);
     });
 
@@ -193,18 +205,32 @@ for (const mode of ["production", "development"]) {
 
     test("guards can change the headers of static files or drop them", () => {
       const cached = get("/cached/file.txt");
-      assert.deepEqual([cached.body, cached.headers.etag, cached.headers["cache-control"]], ["cached", undefined, "public, no-cache"]);
+      assert.deepEqual(
+        [cached.body, cached.headers.etag, cached.headers["cache-control"]],
+        ["cached", undefined, "public, no-cache"],
+      );
       const dropped = get("/dropped/robots.txt");
       assert.deepEqual([dropped.statusCode, dropped.body], [404, "404 GET"]);
     });
 
     test("missing files fall through to routes", () => {
-      assert.deepEqual([get("/missing.txt").statusCode, get("/missing.txt").body], [404, "404 GET"]);
+      assert.deepEqual(
+        [get("/missing.txt").statusCode, get("/missing.txt").body],
+        [404, "404 GET"],
+      );
     });
 
     test("compiled server routes and their outputs are hidden", () => {
       // Trailing dots and stream names are ignored by some file systems (Windows).
-      for (const url of ["/[page].js", "/[page].css", "/[404].js", "/.jeasx.manifest.js", "/[page].js.map", "/[page].js.", "/[page].js::$DATA"]) {
+      for (const url of [
+        "/[page].js",
+        "/[page].css",
+        "/[404].js",
+        "/.jeasx.manifest.js",
+        "/[page].js.map",
+        "/[page].js.",
+        "/[page].js::$DATA",
+      ]) {
         const response = get(url);
         assert.equal(response.statusCode, 404, url);
         assert.equal(response.body, "404 GET", url);
@@ -232,9 +258,16 @@ describe("files in folders named like routes", () => {
       // E.g. written by a bundler plugin; the manifest is built again to include it.
       mkdirSync(join(dir, "dist", "[x].d"));
       writeFileSync(join(dir, "dist", "[x].d", "style.css"), "body{}");
-      assert.equal(spawnSync(process.execPath, [join(ROOT, "build-manifest.js")], { cwd: dir }).status, 0);
+      assert.equal(
+        spawnSync(process.execPath, [join(ROOT, "build-manifest.js")], { cwd: dir }).status,
+        0,
+      );
       for (const env of [{}, { NODE_ENV: "development" }]) {
-        const [file, route] = inject(dir, [{ url: "/[x].d/style.css" }, { url: "/[x].d/[index].js" }], env);
+        const [file, route] = inject(
+          dir,
+          [{ url: "/[x].d/style.css" }, { url: "/[x].d/[index].js" }],
+          env,
+        );
         assert.deepEqual([file.statusCode, file.body], [200, "body{}"]);
         assert.equal(route.body, "404");
       }
@@ -246,7 +279,10 @@ describe("files in folders named like routes", () => {
 
 describe("static files added after build", () => {
   test("are served in development only; symlinks are skipped by the manifest", () => {
-    const dir = createProject({ "public/a.txt": "a", "src/[404].js": `export default () => "404";` });
+    const dir = createProject({
+      "public/a.txt": "a",
+      "src/[404].js": `export default () => "404";`,
+    });
     try {
       writeFileSync(join(dir, "target.txt"), "linked");
       mkdirSync(join(dir, "public", "dir"));
@@ -255,8 +291,44 @@ describe("static files added after build", () => {
       writeFileSync(join(dir, "public", "later.txt"), "later");
       writeFileSync(join(dir, "dist", "[x].txt"), "compiled output");
       const steps = ["/a.txt", "/later.txt", "/link.txt", "/[x].txt"].map((url) => ({ url }));
-      assert.deepEqual(inject(dir, steps, { NODE_ENV: "development" }).map((r) => r.body), ["a", "later", "linked", "404"]);
-      assert.deepEqual(inject(dir, steps).map((r) => r.body), ["a", "404", "404", "404"]);
+      assert.deepEqual(
+        inject(dir, steps, { NODE_ENV: "development" }).map((r) => r.body),
+        ["a", "later", "linked", "404"],
+      );
+      assert.deepEqual(
+        inject(dir, steps).map((r) => r.body),
+        ["a", "404", "404", "404"],
+      );
+    } finally {
+      removeProject(dir);
+    }
+  });
+});
+
+describe("files removed after build", () => {
+  test("are not served from the stale manifest, routes answer instead", () => {
+    const dir = createProject({
+      "src/[404].js": `export default () => "404 route";`,
+      "src/index.js": `console.log("browser");`,
+      "public/gone.txt": "gone",
+    });
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      // The manifest still references both files, but they are gone.
+      rmSync(join(dir, "public", "gone.txt"));
+      rmSync(join(dir, "dist", "index.js"));
+      const steps = [{ url: "/gone.txt" }, { url: "/index.js" }];
+      for (const env of [{}, { NODE_ENV: "development" }]) {
+        const responses = inject(dir, steps, env);
+        assert.deepEqual(
+          responses.map((r) => [r.statusCode, r.body]),
+          [
+            [404, "404 route"],
+            [404, "404 route"],
+          ],
+          env.NODE_ENV ?? "production",
+        );
+      }
     } finally {
       removeProject(dir);
     }

@@ -98,10 +98,16 @@ for (const mode of ["production", "development"]) {
 
     test("guards add headers to responses and can answer with Response.json", () => {
       const ok = get("/limited/quote");
-      assert.deepEqual([ok.statusCode, ok.body, ok.headers["ratelimit-limit"]], [200, '{"quote":"hi"}', "10"]);
+      assert.deepEqual(
+        [ok.statusCode, ok.body, ok.headers["ratelimit-limit"]],
+        [200, '{"quote":"hi"}', "10"],
+      );
       const limited = get("/limited/quote?over=1");
       assert.deepEqual([limited.statusCode, limited.body], [429, '{"error":"Too many requests"}']);
-      assert.deepEqual([limited.headers["retry-after"], limited.headers["ratelimit-limit"]], ["5", "10"]);
+      assert.deepEqual(
+        [limited.headers["retry-after"], limited.headers["ratelimit-limit"]],
+        ["5", "10"],
+      );
       assert.match(limited.headers["content-type"], /^application\/json/);
     });
 
@@ -109,7 +115,11 @@ for (const mode of ["production", "development"]) {
       const index = get("/wizard");
       assert.deepEqual([index.statusCode, index.headers.location], [302, "/wizard/trip"]);
       assert.equal(get("/wizard/trip").body, "<p>trip -</p>");
-      const posted = get("/wizard/trip", { method: "POST", payload: "name=Ada", headers: { "content-type": "application/x-www-form-urlencoded" } });
+      const posted = get("/wizard/trip", {
+        method: "POST",
+        payload: "name=Ada",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+      });
       assert.equal(posted.body, "<p>trip Ada</p>");
       assert.equal(get("/wizard/done").body, "<p>B-1</p>");
       const missing = get("/wizard/nope");
@@ -122,7 +132,10 @@ for (const mode of ["production", "development"]) {
 
     test("i18n: content negotiation and helpers on this", () => {
       const de = get("/i18n", { headers: { "accept-language": "de-DE,de;q=0.9" } });
-      assert.deepEqual([de.statusCode, de.headers.location, de.headers.vary, de.body], [302, "/i18n/de", "accept-language", ""]);
+      assert.deepEqual(
+        [de.statusCode, de.headers.location, de.headers.vary, de.body],
+        [302, "/i18n/de", "accept-language", ""],
+      );
       assert.equal(get("/i18n").headers.location, "/i18n/en");
       assert.equal(get("/i18n/de").body, '<p lang="de">Hallo</p>');
       assert.equal(get("/i18n/en/page").body, '<p lang="en">Hello</p>');
@@ -140,11 +153,18 @@ for (const mode of ["production", "development"]) {
 
     test("a proxied Response body is streamed with status and headers", () => {
       const response = get("/proxy");
-      assert.deepEqual([response.statusCode, response.body, response.headers["content-type"]], [203, "upstream", "text/plain"]);
+      assert.deepEqual(
+        [response.statusCode, response.body, response.headers["content-type"]],
+        [203, "upstream", "text/plain"],
+      );
     });
 
     test("post/redirect/get", () => {
-      const posted = get("/form", { method: "POST", payload: "name=Bob", headers: { "content-type": "application/x-www-form-urlencoded" } });
+      const posted = get("/form", {
+        method: "POST",
+        payload: "name=Bob",
+        headers: { "content-type": "application/x-www-form-urlencoded" },
+      });
       assert.deepEqual([posted.statusCode, posted.headers.location], [303, "/form?name=Bob"]);
       assert.equal(get("/form?name=Bob").body, "form Bob");
     });
@@ -160,13 +180,20 @@ for (const mode of ["production", "development"]) {
         `--${boundary}--`,
         "",
       ].join("\r\n");
-      const response = get("/upload", { method: "POST", payload, headers: { "content-type": `multipart/form-data; boundary=${boundary}` } });
+      const response = get("/upload", {
+        method: "POST",
+        payload,
+        headers: { "content-type": `multipart/form-data; boundary=${boundary}` },
+      });
       assert.deepEqual([response.statusCode, response.body], [200, "uploaded a.txt file content"]);
     });
 
     test("routes can hijack the connection", () => {
       const response = get("/hijack", { raw: true });
-      assert.deepEqual([response.statusCode, response.headers["content-type"], response.body], [299, "text/x-raw", "hijacked"]);
+      assert.deepEqual(
+        [response.statusCode, response.headers["content-type"], response.body],
+        [299, "text/x-raw", "hijacked"],
+      );
     });
   });
 }
@@ -255,7 +282,10 @@ for (const mode of ["production", "development"]) {
     });
 
     test("send options set caching headers of static files", () => {
-      assert.equal(get("/index.css").headers["cache-control"], "public, max-age=31536000, immutable");
+      assert.equal(
+        get("/index.css").headers["cache-control"],
+        "public, max-age=31536000, immutable",
+      );
     });
 
     test("hooks apply to routes, static files, 404s and errors", () => {
@@ -268,7 +298,10 @@ for (const mode of ["production", "development"]) {
 
     test("errors of routes are answered by a custom error handler", () => {
       const server = get("/fail");
-      assert.deepEqual([server.statusCode, server.body, server.headers["content-type"]], [500, "Internal server error", "text/plain; charset=utf-8"]);
+      assert.deepEqual(
+        [server.statusCode, server.body, server.headers["content-type"]],
+        [500, "Internal server error", "text/plain; charset=utf-8"],
+      );
       const client = get("/fail?client=1", { headers: { accept: "application/json" } });
       assert.deepEqual([client.statusCode, client.body], [422, '{"error":"Invalid table"}']);
       assert.match(client.headers["content-type"], /^application\/json/);
@@ -279,9 +312,15 @@ for (const mode of ["production", "development"]) {
 
     test("basic auth guard answers with 401 and a string", () => {
       const denied = get("/admin");
-      assert.deepEqual([denied.statusCode, denied.body, denied.headers["www-authenticate"]], [401, "Access denied!", 'Basic realm="Restricted Area"']);
+      assert.deepEqual(
+        [denied.statusCode, denied.body, denied.headers["www-authenticate"]],
+        [401, "Access denied!", 'Basic realm="Restricted Area"'],
+      );
       assert.equal(denied.headers["content-type"], "text/html; charset=utf-8");
-      assert.equal(get("/admin", { headers: { authorization: "Basic secret" } }).body, "<p>admin</p>");
+      assert.equal(
+        get("/admin", { headers: { authorization: "Basic secret" } }).body,
+        "<p>admin</p>",
+      );
     });
 
     test("a guard can redirect", () => {
@@ -291,14 +330,23 @@ for (const mode of ["production", "development"]) {
 
     test("a [...path] route setting 404 without a response is answered by [404]", () => {
       const invalid = get("/favicon/not_a_domain");
-      assert.deepEqual([invalid.statusCode, invalid.body], [404, "<h1>Not found: /favicon/not_a_domain</h1>"]);
+      assert.deepEqual(
+        [invalid.statusCode, invalid.body],
+        [404, "<h1>Not found: /favicon/not_a_domain</h1>"],
+      );
       const valid = get("/favicon/example.com");
-      assert.deepEqual([valid.statusCode, valid.body, valid.headers["content-type"]], [200, "icon", "image/x-icon"]);
+      assert.deepEqual(
+        [valid.statusCode, valid.body, valid.headers["content-type"]],
+        [200, "icon", "image/x-icon"],
+      );
     });
 
     test("routes named like files answer with JSON and binary data", () => {
       const books = get("/api/books.json");
-      assert.deepEqual([books.body, books.headers["access-control-allow-origin"]], ['[{"title":"Book"}]', "*"]);
+      assert.deepEqual(
+        [books.body, books.headers["access-control-allow-origin"]],
+        ['[{"title":"Book"}]', "*"],
+      );
       assert.match(books.headers["content-type"], /^application\/json/);
       const pdf = get("/download");
       assert.deepEqual([pdf.body, pdf.headers["content-type"]], ["%PDF-1.7", "application/pdf"]);

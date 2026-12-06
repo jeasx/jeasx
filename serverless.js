@@ -340,7 +340,6 @@ function decodePath(url) {
   return path;
 }
 
-
 /**
  * Renders JSX as stream and applies the optional response handler to the response.
  * @param {any} context

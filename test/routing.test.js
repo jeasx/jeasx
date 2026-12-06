@@ -188,8 +188,15 @@ for (const mode of ["production", "development"]) {
     });
 
     test("falsy responses are sent, only null and undefined fall through", () => {
-      const [empty, falsy, zero] = getAll([{ url: "/falsy/empty" }, { url: "/falsy/false" }, { url: "/falsy/zero" }]);
-      assert.deepEqual([empty.statusCode, empty.body, empty.headers["content-type"]], [200, "", "text/html; charset=utf-8"]);
+      const [empty, falsy, zero] = getAll([
+        { url: "/falsy/empty" },
+        { url: "/falsy/false" },
+        { url: "/falsy/zero" },
+      ]);
+      assert.deepEqual(
+        [empty.statusCode, empty.body, empty.headers["content-type"]],
+        [200, "", "text/html; charset=utf-8"],
+      );
       assert.deepEqual([falsy.statusCode, falsy.body], [200, "false"]);
       assert.deepEqual([zero.statusCode, zero.body], [200, "0"]);
     });
@@ -203,20 +210,30 @@ for (const mode of ["production", "development"]) {
 
     test("route names may contain spaces, unicode and dots", () => {
       const r = getAll([{ url: "/hello%20world" }, { url: "/%C3%BCber" }, { url: "/v1.2" }]);
-      assert.deepEqual(r.map((response) => [response.statusCode, response.body]), [
-        [200, "spaced route"],
-        [200, "unicode route"],
-        [200, "dotted route"],
-      ]);
+      assert.deepEqual(
+        r.map((response) => [response.statusCode, response.body]),
+        [
+          [200, "spaced route"],
+          [200, "unicode route"],
+          [200, "dotted route"],
+        ],
+      );
     });
 
     test("this and props never leak between concurrent requests", () => {
-      const r = getAll([{ parallel: [
-        { url: "/slow?id=a&ms=40" },
-        { url: "/slow?id=b&ms=1" },
-        { url: "/slow?id=c&ms=20" },
-      ] }]);
-      assert.deepEqual(r.map((response) => response.body), ["a:a", "b:b", "c:c"]);
+      const r = getAll([
+        {
+          parallel: [
+            { url: "/slow?id=a&ms=40" },
+            { url: "/slow?id=b&ms=1" },
+            { url: "/slow?id=c&ms=20" },
+          ],
+        },
+      ]);
+      assert.deepEqual(
+        r.map((response) => response.body),
+        ["a:a", "b:b", "c:c"],
+      );
     });
 
     test("errors of guards and response handlers answer with 500", () => {
@@ -241,11 +258,18 @@ for (const mode of ["production", "development"]) {
 
     test("named routes win over index and dynamic routes, unless they return nothing", () => {
       const r = getAll(["/order/a", "/order/b", "/order/c", "/order/x/y"].map((url) => ({ url })));
-      assert.deepEqual(r.map((response) => response.body), ["named a", "index b", "dynamic /order/c", "dynamic /order/x/y"]);
+      assert.deepEqual(
+        r.map((response) => response.body),
+        ["named a", "index b", "dynamic /order/c", "dynamic /order/x/y"],
+      );
     });
 
     test("modules without brackets are no endpoints", () => {
-      const [helper, compiled, used] = getAll([{ url: "/order/helper" }, { url: "/order/helper.js" }, { url: "/uses-helper" }]);
+      const [helper, compiled, used] = getAll([
+        { url: "/order/helper" },
+        { url: "/order/helper.js" },
+        { url: "/uses-helper" },
+      ]);
       assert.equal(helper.body, "dynamic /order/helper");
       assert.equal(compiled.body, "dynamic /order/helper.js");
       assert.equal(used.body, "helper");
@@ -292,7 +316,20 @@ for (const mode of ["production", "development"]) {
     });
 
     test("malformed paths are rejected with 400", () => {
-      for (const url of ["/%E0%A4%A", "/a/../b", "/..", "/a/./b", "/.", "/a/%2E%2E/b", "/a/%2e/b", "/%2e", "/%2e%2e/x", "/a%2F..%2Fb", "/a%00b", "/a%5C..%5Cb"]) {
+      for (const url of [
+        "/%E0%A4%A",
+        "/a/../b",
+        "/..",
+        "/a/./b",
+        "/.",
+        "/a/%2E%2E/b",
+        "/a/%2e/b",
+        "/%2e",
+        "/%2e%2e/x",
+        "/a%2F..%2Fb",
+        "/a%00b",
+        "/a%5C..%5Cb",
+      ]) {
         const response = get(url, { raw: true });
         assert.equal(response.statusCode, 400, url);
         // Fastify rejects some malformed urls itself; all others come with an empty body.
@@ -305,7 +342,10 @@ for (const mode of ["production", "development"]) {
     });
 
     test("each request gets its own this context", () => {
-      assert.deepEqual(getAll([{ url: "/counter" }, { url: "/counter" }]).map((r) => r.body), ["1", "1"]);
+      assert.deepEqual(
+        getAll([{ url: "/counter" }, { url: "/counter" }]).map((r) => r.body),
+        ["1", "1"],
+      );
     });
 
     test("nested guards add props for all routes below them", () => {
@@ -314,7 +354,10 @@ for (const mode of ["production", "development"]) {
         '{"user":"alice","level1":"alice","level2":"alice+2","level4":"alice+2+4","shared":"level2"}',
       );
       // Guards below the requested path don't run.
-      assert.equal(get("/nested/a/x").body, '{"level1":"alice","level2":"alice+2","level4":null,"shared":"level2"}');
+      assert.equal(
+        get("/nested/a/x").body,
+        '{"level1":"alice","level2":"alice+2","level4":null,"shared":"level2"}',
+      );
     });
 
     test("urls in absolute form are routed by their path", () => {
@@ -335,7 +378,10 @@ for (const mode of ["production", "development"]) {
       assert.equal(get("/ctx").body, "root-context guard-set");
       assert.equal(get("/props").body, "bob1");
       // Props from guards are never sent as response.
-      assert.deepEqual([get("/onlyguard").statusCode, get("/onlyguard").body], [404, "root 404 /[404]"]);
+      assert.deepEqual(
+        [get("/onlyguard").statusCode, get("/onlyguard").body],
+        [404, "root 404 /[404]"],
+      );
       // Only plain objects are props; other values are responses.
       const arr = get("/arrayguard");
       assert.deepEqual([arr.statusCode, arr.body], [200, "[1,2]"]);
@@ -343,9 +389,37 @@ for (const mode of ["production", "development"]) {
 
     test("response types", () => {
       const r = getAll(
-        ["/json", "/array", "/number", "/default", "/nodefault", "/readable", "/webstream", "/bytes", "/response", "/typed", "/sent", "/throws", "/async"].map((url) => ({ url })),
+        [
+          "/json",
+          "/array",
+          "/number",
+          "/default",
+          "/nodefault",
+          "/readable",
+          "/webstream",
+          "/bytes",
+          "/response",
+          "/typed",
+          "/sent",
+          "/throws",
+          "/async",
+        ].map((url) => ({ url })),
       );
-      const [json, array, number, def, nodefault, readable, web, bytes, resp, typed, sent, throws, asy] = r;
+      const [
+        json,
+        array,
+        number,
+        def,
+        nodefault,
+        readable,
+        web,
+        bytes,
+        resp,
+        typed,
+        sent,
+        throws,
+        asy,
+      ] = r;
       assert.equal(json.body, '{"a":1}');
       assert.match(json.headers["content-type"], /^application\/json/);
       assert.equal(array.body, "[1,2]");
@@ -354,11 +428,18 @@ for (const mode of ["production", "development"]) {
       assert.equal(def.headers["content-type"], "text/html; charset=utf-8");
       // A module without default export doesn't answer.
       assert.deepEqual([nodefault.statusCode, nodefault.body], [404, "root 404 /[404]"]);
-      for (const [response, body] of [[readable, "ab"], [web, "web"], [bytes, "bytes"]]) {
+      for (const [response, body] of [
+        [readable, "ab"],
+        [web, "web"],
+        [bytes, "bytes"],
+      ]) {
         assert.equal(response.body, body);
         assert.equal(response.headers["content-type"], "text/html; charset=utf-8");
       }
-      assert.deepEqual([resp.statusCode, resp.body, resp.headers["content-type"]], [201, "resp", "text/plain"]);
+      assert.deepEqual(
+        [resp.statusCode, resp.body, resp.headers["content-type"]],
+        [201, "resp", "text/plain"],
+      );
       assert.deepEqual([typed.body, typed.headers["content-type"]], ["typed", "text/plain"]);
       assert.deepEqual([sent.statusCode, sent.body], [200, "sent directly"]);
       assert.equal(throws.statusCode, 500);
@@ -395,14 +476,23 @@ for (const mode of ["production", "development"]) {
       assert.match(health.headers["content-type"], /^application\/json/);
       // A guard answering with a Response stops all further routes.
       const denied = get("/csrf", { method: "POST" });
-      assert.deepEqual([denied.statusCode, denied.body, denied.headers["content-type"]], [403, "cross site", "text/plain"]);
+      assert.deepEqual(
+        [denied.statusCode, denied.body, denied.headers["content-type"]],
+        [403, "cross site", "text/plain"],
+      );
       assert.equal(get("/csrf").body, "csrf ok");
       const redirect = get("/redirect");
-      assert.deepEqual([redirect.statusCode, redirect.headers.location, redirect.body], [303, "/about", ""]);
+      assert.deepEqual(
+        [redirect.statusCode, redirect.headers.location, redirect.body],
+        [303, "/about", ""],
+      );
       const replyRedirect = get("/reply-redirect");
       assert.deepEqual([replyRedirect.statusCode, replyRedirect.headers.location], [301, "/about"]);
       const csv = get("/export.csv");
-      assert.deepEqual([csv.body, csv.headers["content-type"]], ["a,b\n1,2", "text/csv; charset=utf-8"]);
+      assert.deepEqual(
+        [csv.body, csv.headers["content-type"]],
+        ["a,b\n1,2", "text/csv; charset=utf-8"],
+      );
       assert.equal(csv.headers["content-disposition"], 'attachment; filename="x.csv"');
       const echo = get("/echo?q=1", { method: "POST", payload: { a: [1] } });
       assert.equal(echo.body, '{"body":{"a":[1]},"query":{"q":"1"}}');
@@ -449,19 +539,30 @@ describe("development mode", () => {
       const steps = [
         { url: "/" },
         { url: "/new" },
-        { write: { "dist/[index].js": `export default () => "v2";`, "dist/new/[index].js": `export default () => "new";` } },
+        {
+          write: {
+            "dist/[index].js": `export default () => "v2";`,
+            "dist/new/[index].js": `export default () => "new";`,
+          },
+        },
         { url: "/" },
         { url: "/new" },
       ];
       const { mkdirSync } = process.getBuiltinModule("node:fs");
       mkdirSync(`${dir}/dist/new`);
       const dev = inject(dir, steps, { NODE_ENV: "development" });
-      assert.deepEqual(dev.map((r) => r.body), ["v1", "", "v2", "new"]);
+      assert.deepEqual(
+        dev.map((r) => r.body),
+        ["v1", "", "v2", "new"],
+      );
       // Reset and check production uses the cached manifest only.
       assert.equal(cli(dir, ["build"]).status, 0);
       mkdirSync(`${dir}/dist/new`);
       const prod = inject(dir, steps);
-      assert.deepEqual(prod.map((r) => r.body), ["v1", "", "v1", ""]);
+      assert.deepEqual(
+        prod.map((r) => r.body),
+        ["v1", "", "v1", ""],
+      );
     } finally {
       removeProject(dir);
     }
@@ -475,14 +576,25 @@ describe("development mode", () => {
     });
     try {
       assert.equal(cli(dir, ["build"]).status, 0);
-      const dev = inject(dir, [
-        { url: "/gone" },
-        { remove: ["dist/gone/[index].js"] },
-        { url: "/gone" },
-        // "dist/[index].js/x/[index].js" can't exist, as "[index].js" is a file (ENOTDIR).
-        { url: "/[index].js/x" },
-      ], { NODE_ENV: "development" });
-      assert.deepEqual(dev.map((r) => [r.statusCode, r.body]), [[200, "gone"], [404, "404"], [404, "404"]]);
+      const dev = inject(
+        dir,
+        [
+          { url: "/gone" },
+          { remove: ["dist/gone/[index].js"] },
+          { url: "/gone" },
+          // "dist/[index].js/x/[index].js" can't exist, as "[index].js" is a file (ENOTDIR).
+          { url: "/[index].js/x" },
+        ],
+        { NODE_ENV: "development" },
+      );
+      assert.deepEqual(
+        dev.map((r) => [r.statusCode, r.body]),
+        [
+          [200, "gone"],
+          [404, "404"],
+          [404, "404"],
+        ],
+      );
     } finally {
       removeProject(dir);
     }
@@ -517,7 +629,10 @@ describe("project paths with special characters", () => {
       assert.equal(cli(dir, ["build"]).status, 0);
       for (const env of [{}, { NODE_ENV: "development" }]) {
         const r = inject(dir, [{ url: "/" }, { url: "/config" }, { url: "/file.txt" }], env);
-        assert.deepEqual(r.map((response) => response.body), ["home", "config", "file"]);
+        assert.deepEqual(
+          r.map((response) => response.body),
+          ["home", "config", "file"],
+        );
       }
     } finally {
       removeProject(dir);
@@ -546,10 +661,16 @@ describe("config variants", () => {
   };
   for (const [name, config] of Object.entries(variants)) {
     test(name, () => {
-      const dir = createProject({ "jeasx.config.js": config, "src/[index].js": `export default () => "home";` });
+      const dir = createProject({
+        "jeasx.config.js": config,
+        "src/[index].js": `export default () => "home";`,
+      });
       try {
         assert.equal(cli(dir, ["build"]).status, 0);
-        assert.deepEqual(inject(dir, [{ url: "/" }, { url: "/extra" }]).map((r) => r.body), ["home", "extra"]);
+        assert.deepEqual(
+          inject(dir, [{ url: "/" }, { url: "/extra" }]).map((r) => r.body),
+          ["home", "extra"],
+        );
       } finally {
         removeProject(dir);
       }

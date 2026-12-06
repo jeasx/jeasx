@@ -22,8 +22,14 @@ for (const step of steps) {
   }
   if (step.parallel) {
     // Requests sent at the same time, each answered as one response.
-    for (const response of await Promise.all(step.parallel.map((request) => server.inject(request)))) {
-      responses.push({ statusCode: response.statusCode, headers: response.headers, body: response.body });
+    for (const response of await Promise.all(
+      step.parallel.map((request) => server.inject(request)),
+    )) {
+      responses.push({
+        statusCode: response.statusCode,
+        headers: response.headers,
+        body: response.body,
+      });
     }
     continue;
   }
@@ -33,7 +39,11 @@ for (const step of steps) {
     continue;
   }
   const response = await server.inject(step);
-  responses.push({ statusCode: response.statusCode, headers: response.headers, body: response.body });
+  responses.push({
+    statusCode: response.statusCode,
+    headers: response.headers,
+    body: response.body,
+  });
 }
 await server.close();
 
@@ -49,9 +59,16 @@ async function rawRequest(path, method = "GET") {
         .on("data", (c) => (body += c))
         .on("error", () => {})
         .on("close", () =>
-          resolve({ statusCode: res.statusCode, headers: res.headers, body, complete: res.complete }),
+          resolve({
+            statusCode: res.statusCode,
+            headers: res.headers,
+            body,
+            complete: res.complete,
+          }),
         );
-    }).on("error", reject).end();
+    })
+      .on("error", reject)
+      .end();
   });
 }
 console.log(JSON.stringify(responses));

@@ -5,7 +5,7 @@ import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { cleanEnv, cli, createProject, removeProject, ROOT } from "./support/helpers.js";
+import { cleanEnv, cli, createProject, inject, removeProject, ROOT } from "./support/helpers.js";
 
 let nextPort = 31000 + (process.pid % 1000) * 2;
 
@@ -45,7 +45,9 @@ function spawnCli(dir, command, env = {}) {
   let output = "";
   child.stdout.on("data", (d) => (output += d));
   child.stderr.on("data", (d) => (output += d));
-  const exit = new Promise((resolve) => child.on("exit", (code, signal) => resolve({ code, signal })));
+  const exit = new Promise((resolve) =>
+    child.on("exit", (code, signal) => resolve({ code, signal })),
+  );
   const waitForOutput = async (text) => {
     for (let i = 0; i < 100 && !output.includes(text); i++) await sleep(50);
     assert.ok(output.includes(text), output);
@@ -77,7 +79,10 @@ describe("servers", () => {
       assert.equal(cli(dir, ["build"]).status, 0);
       const server = await startServer(dir, "start", { HOST: "" });
       try {
-        assert.equal(await (await fetch(server.url("/").replace("localhost", "127.0.0.1"))).text(), "ipv4");
+        assert.equal(
+          await (await fetch(server.url("/").replace("localhost", "127.0.0.1"))).text(),
+          "ipv4",
+        );
       } finally {
         server.child.kill("SIGTERM");
         await once(server.child, "exit");
@@ -103,13 +108,19 @@ describe("servers", () => {
       writeFileSync(join(dir, "src", "[new].js"), `export default () => "new";`);
       let body;
       for (let i = 0; i < 50; i++) {
-        body = [await (await fetch(server.url("/"))).text(), await (await fetch(server.url("/new"))).text()];
+        body = [
+          await (await fetch(server.url("/"))).text(),
+          await (await fetch(server.url("/new"))).text(),
+        ];
         if (body[0] === "v2" && body[1] === "new") break;
         await sleep(100);
       }
       assert.deepEqual(body, ["v2", "new"]);
       // The bundler is announced.
-      assert.match(server.output(), process.versions.bun ? /Bundling with Bun/ : /Bundling with esbuild/);
+      assert.match(
+        server.output(),
+        process.versions.bun ? /Bundling with Bun/ : /Bundling with esbuild/,
+      );
       // The server stops cleanly while the bundler is watching.
       server.child.kill("SIGTERM");
       const [code, signal] = await once(server.child, "exit");
@@ -183,8 +194,38 @@ describe("servers", () => {
     }
   });
 
+  test("file streams are destroyed when a route answers instead of the file", () => {
+    const dir = createProject({
+      "public/file.txt": "file",
+      // The guard answers instead of the file and keeps a reference to it.
+      "src/[...guard].js": `export default function ({ request, reply }) {
+        if (request.path === "/file.txt") {
+          globalThis.unsentFile = reply.file;
+          return "guarded";
+        }
+      };`,
+      // Wait briefly, so the response of the previous request has been closed.
+      "src/[destroyed].js": `export default async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return String(globalThis.unsentFile?.stream.destroyed);
+      };`,
+    });
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      const responses = inject(dir, [{ url: "/file.txt" }, { url: "/destroyed" }]);
+      assert.deepEqual(
+        responses.map((r) => r.body),
+        ["guarded", "true"],
+      );
+    } finally {
+      removeProject(dir);
+    }
+  });
+
   test("serverless.js can be used by other servers, e.g. as a Vercel function", async () => {
-    const dir = createProject({ "src/[index].js": `export default ({ request }) => "serverless " + request.path;` });
+    const dir = createProject({
+      "src/[index].js": `export default ({ request }) => "serverless " + request.path;`,
+    });
     try {
       assert.equal(cli(dir, ["build"]).status, 0);
       writeFileSync(
@@ -200,7 +241,11 @@ describe("servers", () => {
           await serverless.close();
         });`,
       );
-      const child = spawn(process.execPath, ["vercel.js"], { cwd: dir, env: cleanEnv(), stdio: "pipe" });
+      const child = spawn(process.execPath, ["vercel.js"], {
+        cwd: dir,
+        env: cleanEnv(),
+        stdio: "pipe",
+      });
       let output = "";
       child.stdout.on("data", (d) => (output += d));
       child.stderr.on("data", (d) => (output += d));
@@ -306,11 +351,14 @@ describe("servers", () => {
       assert.equal(cli(dir, ["build"]).status, 0);
       server = await startServer(dir, "start", { HOST: "127.0.0.1" });
       const start = performance.now();
-      const reader = (await fetch(server.url("/"))).body.pipeThrough(new TextDecoderStream()).getReader();
+      const reader = (await fetch(server.url("/"))).body
+        .pipeThrough(new TextDecoderStream())
+        .getReader();
       const first = await reader.read();
       const firstAt = performance.now() - start;
       let rest = "";
-      for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) rest += chunk.value;
+      for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read())
+        rest += chunk.value;
       assert.equal(first.value, "<main><h1>header</h1>");
       assert.ok(firstAt < 400, `first chunk after ${firstAt} ms`);
       assert.equal(rest, "<p>slow</p></main>");

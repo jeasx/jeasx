@@ -177,7 +177,10 @@ for (const mode of ["production", "development"]) {
     });
 
     test("escapes text and attributes, but not html()", () => {
-      assert.equal(get("/escape").body, '<p title="&quot;q&quot;">&lt;b&gt;&amp;&lt;/b&gt;<i>raw</i></p>');
+      assert.equal(
+        get("/escape").body,
+        '<p title="&quot;q&quot;">&lt;b&gt;&amp;&lt;/b&gt;<i>raw</i></p>',
+      );
     });
 
     test("renders fragments and arrays, skipping null, false and undefined", () => {
@@ -189,7 +192,10 @@ for (const mode of ["production", "development"]) {
     });
 
     test("renders async generators and ReadableStreams as children", () => {
-      assert.equal(get("/iterables").body, "<div><ul><li>1</li><li>2</li><li>3</li></ul><p>&lt;b&gt;words</p></div>");
+      assert.equal(
+        get("/iterables").body,
+        "<div><ul><li>1</li><li>2</li><li>3</li></ul><p>&lt;b&gt;words</p></div>",
+      );
     });
 
     test("shares the this context between guards, routes and nested components", () => {
@@ -198,7 +204,10 @@ for (const mode of ["production", "development"]) {
     });
 
     test("this.jsxToString can be overridden in a child context", () => {
-      assert.equal(get("/interceptor").body, '<div><p>inside</p><p style="color:blue">outside</p></div>');
+      assert.equal(
+        get("/interceptor").body,
+        '<div><p>inside</p><p style="color:blue">outside</p></div>',
+      );
     });
 
     test("a guard can answer with JSX", () => {
@@ -234,11 +243,17 @@ for (const mode of ["production", "development"]) {
 
     test("status and headers set before rendering are kept", () => {
       const response = get("/status");
-      assert.deepEqual([response.statusCode, response.headers["x-custom"], response.body], [201, "yes", "<p>created</p>"]);
+      assert.deepEqual(
+        [response.statusCode, response.headers["x-custom"], response.body],
+        [201, "yes", "<p>created</p>"],
+      );
     });
 
     test("an error boundary renders a fallback while the page keeps streaming", () => {
-      assert.equal(get("/boundary").body, "<main><h1>Page</h1><p>Weather unavailable</p><footer>end</footer></main>");
+      assert.equal(
+        get("/boundary").body,
+        "<main><h1>Page</h1><p>Weather unavailable</p><footer>end</footer></main>",
+      );
     });
 
     test("status and headers can't be changed once streaming has started", () => {
@@ -258,7 +273,10 @@ for (const mode of ["production", "development"]) {
     test("response handlers see no content type unless the route sets one", () => {
       // Jeasx sets the default html type after the response handler.
       const fallback = get("/handler-type");
-      assert.deepEqual([fallback.body, fallback.headers["content-type"]], ["seen: undefined", "text/html; charset=utf-8"]);
+      assert.deepEqual(
+        [fallback.body, fallback.headers["content-type"]],
+        ["seen: undefined", "text/html; charset=utf-8"],
+      );
       assert.equal(get("/handler-type?type=text/plain").body, "seen: text/plain");
     });
 
