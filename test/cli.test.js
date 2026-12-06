@@ -45,7 +45,7 @@ describe("cli", () => {
   });
 
   test("build requires a jeasx.config.js", () => {
-    const dir = createProject({ "src/[index].js": /* js */ `export default () => "x";` });
+    const dir = createProject({ "src/[index].js": `export default () => "x";` });
     try {
       rmSync(join(dir, "jeasx.config.js"));
       const result = cli(dir, ["build"]);
@@ -58,8 +58,8 @@ describe("cli", () => {
 
   test("building twice gives the same output", async () => {
     const dir = createProject({
-      "src/[index].js": /* js */ `export default () => "x";`,
-      "src/index.js": /* js */ `console.log("browser");`,
+      "src/[index].js": `export default () => "x";`,
+      "src/index.js": `console.log("browser");`,
       "public/robots.txt": "robots",
     });
     try {
@@ -74,7 +74,7 @@ describe("cli", () => {
   });
 
   test("build fails on bundling errors", () => {
-    const dir = createProject({ "src/[index].js": /* js */ `export default (` });
+    const dir = createProject({ "src/[index].js": `export default (` });
     try {
       assert.notEqual(cli(dir, ["build"]).status, 0);
     } finally {
@@ -108,7 +108,7 @@ describe("package", () => {
   test("entry points of the exports map", () => {
     // Projects in test/.tmp have no package.json, so "jeasx" resolves to this package.
     const dir = createProject({
-      "check.js": /* js */ `import { createRequire } from "node:module";
+      "check.js": `import { createRequire } from "node:module";
         import server from "jeasx";
         import serverless from "jeasx/serverless";
         import serverlessJs from "jeasx/serverless.js";

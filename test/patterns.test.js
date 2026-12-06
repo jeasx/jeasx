@@ -4,7 +4,7 @@ import { after, before, describe, test } from "node:test";
 import { cli, createProject, inject, removeProject } from "./support/helpers.js";
 
 const FILES = {
-  "jeasx.config.js": /* js */ `import querystring from "node:querystring";
+  "jeasx.config.js": `import querystring from "node:querystring";
     export default {
       FASTIFY_SERVER: (fastify) => fastify
         .addContentTypeParser("application/x-www-form-urlencoded", { parseAs: "string" },
@@ -14,15 +14,15 @@ const FILES = {
     };`,
   "public/wizard/logo.txt": "logo",
   // Rate limit: a guard adds headers to every response and may answer itself.
-  "src/limited/[...guard].js": /* js */ `export default ({ request, reply }) => {
+  "src/limited/[...guard].js": `export default ({ request, reply }) => {
     reply.header("ratelimit-limit", "10");
     if (request.query.over) {
       return Response.json({ error: "Too many requests" }, { status: 429, headers: { "retry-after": "5" } });
     }
   };`,
-  "src/limited/[quote].js": /* js */ `export default () => ({ quote: "hi" });`,
+  "src/limited/[quote].js": `export default () => ({ quote: "hi" });`,
   // Wizard: TypeScript guard which skips static files and redirects.
-  "src/wizard/[...guard].ts": /* ts */ `export default function ({ request, reply }: any) {
+  "src/wizard/[...guard].ts": `export default function ({ request, reply }: any) {
     if (reply.file) {
       reply.header("x-static", "yes");
       return;
@@ -31,52 +31,52 @@ const FILES = {
     if (step === "done") return { booking: "B-1" };
     if (request.method === "POST" && request.body) return { submitted: request.body.name };
   }`,
-  "src/wizard/[index].ts": /* ts */ `export default ({ reply }: any) => reply.redirect("/wizard/trip");`,
-  "src/wizard/[trip].tsx": /* tsx */ `export default ({ submitted }: { submitted?: string }) => <p>trip {submitted ?? "-"}</p>;`,
-  "src/wizard/[done].tsx": /* tsx */ `export default ({ booking }: { booking: string }) => <p>{booking}</p>;`,
-  "src/wizard/[404].tsx": /* tsx */ `export default () => <p>wizard 404</p>;`,
+  "src/wizard/[index].ts": `export default ({ reply }: any) => reply.redirect("/wizard/trip");`,
+  "src/wizard/[trip].tsx": `export default ({ submitted }: { submitted?: string }) => <p>trip {submitted ?? "-"}</p>;`,
+  "src/wizard/[done].tsx": `export default ({ booking }: { booking: string }) => <p>{booking}</p>;`,
+  "src/wizard/[404].tsx": `export default () => <p>wizard 404</p>;`,
   // i18n: a guard puts helpers on this, the index redirects by header.
-  "src/i18n/[...guard].js": /* js */ `export default function ({ request }) {
+  "src/i18n/[...guard].js": `export default function ({ request }) {
     const locale = request.path.split("/")[2];
     if (locale === "de" || locale === "en") {
       this.lang = locale;
       this.t = (key) => ({ de: { hello: "Hallo" }, en: { hello: "Hello" } })[locale][key];
     }
   }`,
-  "src/i18n/[index].js": /* js */ `export default ({ request }) => new Response(null, {
+  "src/i18n/[index].js": `export default ({ request }) => new Response(null, {
     status: 302,
     headers: { location: "/i18n/" + (request.headers["accept-language"]?.startsWith("de") ? "de" : "en"), vary: "accept-language" },
   });`,
-  "src/i18n/[...path].jsx": /* jsx */ `export default function () {
+  "src/i18n/[...path].jsx": `export default function () {
     return this.lang ? <p lang={this.lang}>{this.t("hello")}</p> : null;
   }`,
   // Streaming: a guard overrides this.jsxToString for all routes below.
-  "src/streaming/[...guard].js": /* js */ `import { jsxToString } from "jsx-async-runtime";
+  "src/streaming/[...guard].js": `import { jsxToString } from "jsx-async-runtime";
     export default function () {
       this.jsxToString = (element) => typeof element === "string" ? element.toUpperCase() : jsxToString.call(this, element);
     }`,
-  "src/streaming/[index].jsx": /* jsx */ `export default () => <p>{"loud"}</p>;`,
+  "src/streaming/[index].jsx": `export default () => <p>{"loud"}</p>;`,
   // A route which sets 404 itself doesn't fall through to [404].
-  "src/[tile-worker].js": /* js */ `export default ({ reply }) => { reply.status(404); return "Not found"; };`,
-  "src/[404].js": /* js */ `export default () => "root 404";`,
+  "src/[tile-worker].js": `export default ({ reply }) => { reply.status(404); return "Not found"; };`,
+  "src/[404].js": `export default () => "root 404";`,
   // Proxy: pass a streamed body through a Response.
-  "src/proxy/[index].js": /* js */ `export default async () => {
+  "src/proxy/[index].js": `export default async () => {
     const upstream = new Response(new ReadableStream({
       start(c) { c.enqueue(new TextEncoder().encode("up")); c.enqueue(new TextEncoder().encode("stream")); c.close(); },
     }), { status: 203, headers: { "content-type": "text/plain" } });
     return new Response(upstream.body, { status: upstream.status, headers: upstream.headers });
   };`,
   // POST redirect after a form submission.
-  "src/form/[index].js": /* js */ `export default ({ request, reply }) => request.method === "POST"
+  "src/form/[index].js": `export default ({ request, reply }) => request.method === "POST"
     ? reply.redirect("/form?name=" + request.body.name, 303)
     : "form " + (request.query.name ?? "");`,
   // Upload: stream a raw multipart body.
-  "src/upload/[index].js": /* js */ `export default async ({ request }) => {
+  "src/upload/[index].js": `export default async ({ request }) => {
     const data = await new Response(request.raw, { headers: { "content-type": request.headers["content-type"] } }).formData();
     return "uploaded " + data.get("file").name + " " + (await data.get("file").text());
   };`,
   // WebSocket-like routes take over the connection.
-  "src/hijack/[index].js": /* js */ `export default ({ reply }) => {
+  "src/hijack/[index].js": `export default ({ reply }) => {
     reply.hijack();
     reply.raw.writeHead(299, { "content-type": "text/x-raw" });
     reply.raw.end("hijacked");
@@ -173,7 +173,7 @@ for (const mode of ["production", "development"]) {
 
 // Patterns which configure Fastify: url rewriting, error handlers, hooks and caching.
 const APP_FILES = {
-  "jeasx.config.js": /* js */ `export default {
+  "jeasx.config.js": `export default {
     FASTIFY_SERVER_OPTIONS: () => ({
       // Cache busting ("/index~abc123.css") and clean urls ("/about.html").
       rewriteUrl: (req) => req.url.replace(/~[a-z0-9]*\\./, ".").replace(/\\.html(?=\\?|$)/, ""),
@@ -196,7 +196,7 @@ const APP_FILES = {
       }),
   };`,
   "public/index.css": "body{}",
-  "src/[...guard].js": /* js */ `export default function ({ request, reply }) {
+  "src/[...guard].js": `export default function ({ request, reply }) {
     this.request = request;
     if (request.path === "/old") return reply.redirect("/new");
     if (request.path === "/guard-fail") {
@@ -208,27 +208,27 @@ const APP_FILES = {
       return "Access denied!";
     }
   }`,
-  "src/[404].jsx": /* jsx */ `export default function () { return <h1>Not found: {this.request.path}</h1>; }`,
-  "src/[new].js": /* js */ `export default () => "new";`,
-  "src/[about].js": /* js */ `export default ({ request }) => "about " + request.url;`,
-  "src/admin/[index].jsx": /* jsx */ `export default () => <p>admin</p>;`,
-  "src/favicon/[...path].js": /* js */ `export default ({ request, reply }) => {
+  "src/[404].jsx": `export default function () { return <h1>Not found: {this.request.path}</h1>; }`,
+  "src/[new].js": `export default () => "new";`,
+  "src/[about].js": `export default ({ request }) => "about " + request.url;`,
+  "src/admin/[index].jsx": `export default () => <p>admin</p>;`,
+  "src/favicon/[...path].js": `export default ({ request, reply }) => {
     if (!/^[a-z0-9-]+(\\.[a-z0-9-]+)+$/.test(request.path.slice("/favicon/".length))) {
       reply.status(404);
       return;
     }
     return new Response("icon", { headers: { "content-type": "image/x-icon" } });
   };`,
-  "src/fail/[index].js": /* js */ `export default ({ request }) => {
+  "src/fail/[index].js": `export default ({ request }) => {
     const error = new Error(request.query.client ? "Invalid table" : "database is locked");
     if (request.query.client) error.statusCode = 422;
     throw error;
   };`,
-  "src/api/[books.json].js": /* js */ `export default ({ reply }) => {
+  "src/api/[books.json].js": `export default ({ reply }) => {
     reply.header("access-control-allow-origin", "*");
     return [{ title: "Book" }];
   };`,
-  "src/[download].js": /* js */ `export default ({ reply }) => {
+  "src/[download].js": `export default ({ reply }) => {
     reply.header("content-type", "application/pdf").header("x-frame-options", "SAMEORIGIN");
     return Buffer.from("%PDF-1.7");
   };`,

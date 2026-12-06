@@ -13,14 +13,14 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
 
   test("bundles server routes and browser entries into the same paths as esbuild", () => {
     const dir = createProject({
-      "jeasx.config.js": /* js */ `export default {
+      "jeasx.config.js": `export default {
         BUN_SERVER_OPTIONS: () => ({ define: { MARKER: '"server-marker"' } }),
         BUN_BROWSER_OPTIONS: async () => ({ define: { MARKER: '"browser-marker"' } }),
       };`,
-      "src/[index].js": /* js */ `import f from "fastify"; export default () => MARKER + typeof f;`,
-      "src/a/b/[...path].jsx": /* jsx */ `export default () => <div />;`,
-      "src/index.js": /* js */ `console.log(MARKER);`,
-      "src/helper.js": /* js */ `not an entry point (`,
+      "src/[index].js": `import f from "fastify"; export default () => MARKER + typeof f;`,
+      "src/a/b/[...path].jsx": `export default () => <div />;`,
+      "src/index.js": `console.log(MARKER);`,
+      "src/helper.js": `not an entry point (`,
     });
     try {
       const result = build(dir);
@@ -38,7 +38,7 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
   });
 
   test("uses the common ancestor of entry points as root and skips empty entry points", () => {
-    const dir = createProject({ "src/pages/x/[index].js": /* js */ `export default () => "x";` });
+    const dir = createProject({ "src/pages/x/[index].js": `export default () => "x";` });
     try {
       assert.equal(build(dir).status, 0);
       assert.ok(existsSync(join(dir, "dist", "[index].js")));
@@ -51,10 +51,10 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
   test("server routes in src/routes are served from the root, next to browser entries in src", async () => {
     // Server and browser builds compute their roots separately.
     const dir = createProject({
-      "src/routes/[index].ts": /* ts */ `export default () => "home";`,
-      "src/routes/api/[items].ts": /* ts */ `export default () => [];`,
-      "src/index.ts": /* ts */ `console.log("browser");`,
-      "src/css/index.css": /* css */ `body { margin: 0 }`,
+      "src/routes/[index].ts": `export default () => "home";`,
+      "src/routes/api/[items].ts": `export default () => [];`,
+      "src/index.ts": `console.log("browser");`,
+      "src/css/index.css": `body { margin: 0 }`,
     });
     try {
       assert.equal(build(dir).status, 0);
@@ -67,7 +67,7 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
   });
 
   test("dev rebuilds once for a burst of changes and picks up new folders", async () => {
-    const dir = createProject({ "src/[index].js": /* js */ `export default () => "v0";` });
+    const dir = createProject({ "src/[index].js": `export default () => "v0";` });
     const child = spawn(BUN, [join(ROOT, "cli.js"), "dev"], {
       cwd: dir,
       env: cleanEnv({ PORT: "0", HOST: "127.0.0.1" }),
@@ -93,7 +93,7 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
       assert.match(readFileSync(join(dir, "dist", "[index].js"), "utf8"), /v5/);
       // Folders created while watching are watched, too.
       mkdirSync(join(dir, "src", "added"));
-      writeFileSync(join(dir, "src", "added", "[index].js"), /* js */ `export default () => "added";`);
+      writeFileSync(join(dir, "src", "added", "[index].js"), `export default () => "added";`);
       await waitFor(() => existsSync(join(dir, "dist", "added", "[index].js")));
     } finally {
       child.kill("SIGTERM");
@@ -104,8 +104,8 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
 
   test("builds of Bun and esbuild run on both Node and Bun", () => {
     const files = {
-      "src/[index].jsx": /* jsx */ `export default ({ request }) => <p>{process.versions.bun ? "bun" : "node"} {request.path}</p>;`,
-      "src/index.js": /* js */ `console.log("browser");`,
+      "src/[index].jsx": `export default ({ request }) => <p>{process.versions.bun ? "bun" : "node"} {request.path}</p>;`,
+      "src/index.js": `console.log("browser");`,
       "public/robots.txt": "robots",
     };
     for (const [bundler, server] of [[BUN, NODE], [NODE, BUN]]) {
@@ -127,12 +127,12 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
   test("environment variables reach browser bundles only via define", () => {
     const dir = createProject({
       ".env": "SECRET=top-secret-value",
-      "jeasx.config.js": /* js */ `export default {
+      "jeasx.config.js": `export default {
         ESBUILD_BROWSER_OPTIONS: () => ({ define: { "process.env.PUBLIC_API": '"public-value"' } }),
         BUN_BROWSER_OPTIONS: () => ({ define: { "process.env.PUBLIC_API": '"public-value"' } }),
       };`,
-      "src/[index].js": /* js */ `export default () => process.env.SECRET;`,
-      "src/index.js": /* js */ `console.log(process.env.SECRET, process.env.PUBLIC_API);`,
+      "src/[index].js": `export default () => process.env.SECRET;`,
+      "src/index.js": `console.log(process.env.SECRET, process.env.PUBLIC_API);`,
     });
     try {
       assert.equal(build(dir).status, 0);
@@ -149,10 +149,10 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
 
   test("browser entries in a dedicated folder are served from the root", async () => {
     const dir = createProject({
-      "src/[index].js": /* js */ `export default () => "home";`,
-      "src/browser/index.tsx": /* tsx */ `const n: number = 1; console.log(n);`,
-      "src/browser/admin/index.css": /* css */ `body { margin: 0 }`,
-      "src/browser/utils/date.js": /* js */ `export const today = () => new Date();`,
+      "src/[index].js": `export default () => "home";`,
+      "src/browser/index.tsx": `const n: number = 1; console.log(n);`,
+      "src/browser/admin/index.css": `body { margin: 0 }`,
+      "src/browser/utils/date.js": `export const today = () => new Date();`,
     });
     try {
       assert.equal(build(dir).status, 0);
@@ -168,7 +168,7 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
     // A package name ("jeasx/tsconfig.json") isn't resolved by Bun, so the path is relative.
     const dir = createProject({
       "tsconfig.json": JSON.stringify({ extends: "./node_modules/jeasx/tsconfig.json" }),
-      "src/[index].jsx": /* jsx */ `export default () => <p>extended</p>;`,
+      "src/[index].jsx": `export default () => <p>extended</p>;`,
     });
     try {
       mkdirSync(join(dir, "node_modules"));
@@ -182,7 +182,7 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
   });
 
   test("fails on build errors", () => {
-    const dir = createProject({ "src/[index].js": /* js */ `export default (` });
+    const dir = createProject({ "src/[index].js": `export default (` });
     try {
       const result = build(dir);
       assert.equal(result.status, 1);

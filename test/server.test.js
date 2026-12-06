@@ -55,7 +55,7 @@ function spawnCli(dir, command, env = {}) {
 
 describe("servers", () => {
   test("start serves the build and shuts down gracefully on SIGINT and SIGTERM", async () => {
-    const dir = createProject({ "src/[index].js": /* js */ `export default () => "started";` });
+    const dir = createProject({ "src/[index].js": `export default () => "started";` });
     try {
       assert.equal(cli(dir, ["build"]).status, 0);
       for (const signal of ["SIGTERM", "SIGINT"]) {
@@ -72,7 +72,7 @@ describe("servers", () => {
   });
 
   test("start listens on all interfaces by default", async () => {
-    const dir = createProject({ "src/[index].js": /* js */ `export default () => "ipv4";` });
+    const dir = createProject({ "src/[index].js": `export default () => "ipv4";` });
     try {
       assert.equal(cli(dir, ["build"]).status, 0);
       const server = await startServer(dir, "start", { HOST: "" });
@@ -91,7 +91,7 @@ describe("servers", () => {
     const dir = createProject({
       "dist/stale.txt": "stale",
       ".env.development": "GREETING=dev-env",
-      "src/[index].js": /* js */ `export default () => "v1 " + process.env.NODE_ENV + " " + process.env.GREETING;`,
+      "src/[index].js": `export default () => "v1 " + process.env.NODE_ENV + " " + process.env.GREETING;`,
     });
     let server;
     try {
@@ -99,8 +99,8 @@ describe("servers", () => {
       assert.equal(await (await fetch(server.url("/"))).text(), "v1 development dev-env");
       // dist is cleaned before the first build.
       assert.equal(existsSync(join(dir, "dist", "stale.txt")), false);
-      writeFileSync(join(dir, "src", "[index].js"), /* js */ `export default () => "v2";`);
-      writeFileSync(join(dir, "src", "[new].js"), /* js */ `export default () => "new";`);
+      writeFileSync(join(dir, "src", "[index].js"), `export default () => "v2";`);
+      writeFileSync(join(dir, "src", "[new].js"), `export default () => "new";`);
       let body;
       for (let i = 0; i < 50; i++) {
         body = [await (await fetch(server.url("/"))).text(), await (await fetch(server.url("/new"))).text()];
@@ -123,12 +123,12 @@ describe("servers", () => {
   });
 
   test("dev starts despite build errors and serves the route once it is fixed", async () => {
-    const dir = createProject({ "src/[index].js": /* js */ `export default (` });
+    const dir = createProject({ "src/[index].js": `export default (` });
     let server;
     try {
       server = await startServer(dir, "dev");
       assert.equal((await fetch(server.url("/"))).status, 404);
-      writeFileSync(join(dir, "src", "[index].js"), /* js */ `export default () => "fixed";`);
+      writeFileSync(join(dir, "src", "[index].js"), `export default () => "fixed";`);
       let body;
       for (let i = 0; i < 50 && body !== "fixed"; i++) {
         await sleep(100);
@@ -144,7 +144,7 @@ describe("servers", () => {
 
   test("long-lived streams are cancelled when the client disconnects (server-sent events)", async () => {
     const dir = createProject({
-      "src/[events].js": /* js */ `export default ({ reply }) => {
+      "src/[events].js": `export default ({ reply }) => {
         reply.type("text/event-stream");
         let timer;
         return new ReadableStream({
@@ -156,7 +156,7 @@ describe("servers", () => {
           cancel() { clearInterval(timer); globalThis.cancelled = true; },
         });
       };`,
-      "src/[cancelled].js": /* js */ `export default () => String(globalThis.cancelled === true);`,
+      "src/[cancelled].js": `export default () => String(globalThis.cancelled === true);`,
     });
     let server;
     try {
@@ -184,12 +184,12 @@ describe("servers", () => {
   });
 
   test("serverless.js can be used by other servers, e.g. as a Vercel function", async () => {
-    const dir = createProject({ "src/[index].js": /* js */ `export default ({ request }) => "serverless " + request.path;` });
+    const dir = createProject({ "src/[index].js": `export default ({ request }) => "serverless " + request.path;` });
     try {
       assert.equal(cli(dir, ["build"]).status, 0);
       writeFileSync(
         join(dir, "vercel.js"),
-        /* js */ `import { createServer } from "node:http";
+        `import { createServer } from "node:http";
         import serverless from ${JSON.stringify(join(ROOT, "serverless.js"))};
         await serverless.ready();
         const server = createServer((req, res) => serverless.server.emit("request", req, res));
@@ -229,7 +229,7 @@ describe("servers", () => {
   test("signals received while the server is booting are handled", async () => {
     // onReady hooks run within listen(), after start.js registered its signal handlers.
     const dir = createProject({
-      "jeasx.config.js": /* js */ `export default {
+      "jeasx.config.js": `export default {
         FASTIFY_SERVER: (fastify) => fastify.addHook("onReady", async () => {
           console.log("booting");
           await new Promise((r) => setTimeout(r, 1000));
@@ -250,7 +250,7 @@ describe("servers", () => {
 
   test("a failing shutdown is logged and exits with status 1", async () => {
     const dir = createProject({
-      "jeasx.config.js": /* js */ `export default {
+      "jeasx.config.js": `export default {
         FASTIFY_SERVER: (fastify) => fastify
           .addHook("onReady", async () => console.log("ready"))
           .addHook("onClose", async () => { throw new Error("close failed"); }),
@@ -273,7 +273,7 @@ describe("servers", () => {
   test("a second Ctrl+C kills a hanging shutdown", async () => {
     // The open timer keeps the process alive, so the shutdown really hangs.
     const dir = createProject({
-      "jeasx.config.js": /* js */ `export default {
+      "jeasx.config.js": `export default {
         FASTIFY_SERVER: (fastify) => fastify
           .addHook("onReady", async () => console.log("ready"))
           .addHook("onClose", () => new Promise(() => setInterval(() => {}, 1000))),
@@ -295,7 +295,7 @@ describe("servers", () => {
 
   test("pages are streamed: everything above a slow component arrives first", async () => {
     const dir = createProject({
-      "src/[index].jsx": /* jsx */ `async function Slow() {
+      "src/[index].jsx": `async function Slow() {
           await new Promise((r) => setTimeout(r, 500));
           return <p>slow</p>;
         }
@@ -323,7 +323,7 @@ describe("servers", () => {
 
   test("async generators are stopped when the client disconnects", async () => {
     const dir = createProject({
-      "src/[index].jsx": /* jsx */ `async function* Rows() {
+      "src/[index].jsx": `async function* Rows() {
           try {
             for (let i = 0; ; i++) {
               await new Promise((r) => setTimeout(r, 10));
@@ -334,7 +334,7 @@ describe("servers", () => {
           }
         }
         export default () => <ul><Rows /></ul>;`,
-      "src/[closed].js": /* js */ `export default () => String(globalThis.cursorClosed === true);`,
+      "src/[closed].js": `export default () => String(globalThis.cursorClosed === true);`,
     });
     let server;
     try {
@@ -360,7 +360,7 @@ describe("servers", () => {
 
   test("logging is off unless the logger is configured", async () => {
     const files = {
-      "src/[index].js": /* js */ `export default ({ request }) => {
+      "src/[index].js": `export default ({ request }) => {
           request.log.info("info from route");
           throw new Error("route failed");
         };`,
@@ -390,7 +390,7 @@ describe("servers", () => {
   });
 
   test("the production server doesn't start without the manifest", () => {
-    const dir = createProject({ "src/[index].js": /* js */ `export default () => "x";` });
+    const dir = createProject({ "src/[index].js": `export default () => "x";` });
     try {
       assert.equal(cli(dir, ["build"]).status, 0);
       rmSync(join(dir, "dist", ".jeasx.manifest.js"));

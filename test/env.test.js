@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 import { cleanEnv, createProject, removeProject, ROOT } from "./support/helpers.js";
 
 const VARS = ["A", "B", "C", "D", "E", "F", "G", "H"];
-const SCRIPT = /* js */ `import env from ${JSON.stringify(join(ROOT, "env.js"))};
+const SCRIPT = `import env from ${JSON.stringify(join(ROOT, "env.js"))};
 env();
 console.log(JSON.stringify(Object.fromEntries(${JSON.stringify(VARS)}.map((k) => [k, process.env[k]]))));`;
 

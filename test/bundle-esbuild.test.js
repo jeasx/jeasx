@@ -12,18 +12,18 @@ import { cleanEnv, cli, createProject, inject, NODE, readManifest, removeProject
 describe("bundling with esbuild", () => {
   test("bundles server routes and browser entries", async () => {
     const dir = createProject({
-      "jeasx.config.js": /* js */ `export default {
+      "jeasx.config.js": `export default {
         ESBUILD_SERVER_OPTIONS: () => ({ define: { MARKER: '"server-marker"' }, loader: { ".png": "file" } }),
         ESBUILD_BROWSER_OPTIONS: async () => ({ define: { MARKER: '"browser-marker"' } }),
       };`,
-      "src/[index].js": /* js */ `import { x } from "./lib.js"; import f from "fastify"; export default () => MARKER + x + typeof f;`,
-      "src/lib.js": /* js */ `export const x = "-lib";`,
-      "src/a/b/[...path].tsx": /* tsx */ `export default () => <div />;`,
-      "src/[page].css": /* css */ `body { background: url(./img.png); }`,
+      "src/[index].js": `import { x } from "./lib.js"; import f from "fastify"; export default () => MARKER + x + typeof f;`,
+      "src/lib.js": `export const x = "-lib";`,
+      "src/a/b/[...path].tsx": `export default () => <div />;`,
+      "src/[page].css": `body { background: url(./img.png); }`,
       "src/img.png": "png",
-      "src/index.ts": /* ts */ `const m: string = MARKER; console.log(m);`,
-      "src/sub/index.css": /* css */ `p { color: red }`,
-      "src/helper.js": /* js */ `not an entry point (`,
+      "src/index.ts": `const m: string = MARKER; console.log(m);`,
+      "src/sub/index.css": `p { color: red }`,
+      "src/helper.js": `not an entry point (`,
       "public/robots.txt": "robots",
       "public/index.js": "loses against dist",
       "public/.well-known/x.txt": "x",
@@ -61,7 +61,7 @@ describe("bundling with esbuild", () => {
 
   test("uses the common ancestor of the entry points as root", async () => {
     // Without "outbase", a single nested route ends up at the root of dist (like with Bun).
-    const dir = createProject({ "src/pages/x/[index].js": /* js */ `export default () => "x";` });
+    const dir = createProject({ "src/pages/x/[index].js": `export default () => "x";` });
     try {
       assert.equal(cli(dir, ["build"], { runtime: NODE }).status, 0);
       assert.deepEqual((await readManifest(dir)).routes, { "/[index]": "dist/[index].js" });
@@ -73,10 +73,10 @@ describe("bundling with esbuild", () => {
   test("server routes in src/routes are served from the root, next to browser entries in src", async () => {
     // Server and browser builds compute their roots separately.
     const dir = createProject({
-      "src/routes/[index].ts": /* ts */ `export default () => "home";`,
-      "src/routes/api/[items].ts": /* ts */ `export default () => [];`,
-      "src/index.ts": /* ts */ `console.log("browser");`,
-      "src/css/index.css": /* css */ `body { margin: 0 }`,
+      "src/routes/[index].ts": `export default () => "home";`,
+      "src/routes/api/[items].ts": `export default () => [];`,
+      "src/index.ts": `console.log("browser");`,
+      "src/css/index.css": `body { margin: 0 }`,
     });
     try {
       assert.equal(cli(dir, ["build"], { runtime: NODE }).status, 0);
@@ -89,7 +89,7 @@ describe("bundling with esbuild", () => {
   });
 
   test("the build announces esbuild and writes no color codes", () => {
-    const dir = createProject({ "src/[index].js": /* js */ `export default () => "x";` });
+    const dir = createProject({ "src/[index].js": `export default () => "x";` });
     try {
       // Without NO_COLOR, so only the bundler decides about colors (output isn't a terminal).
       const result = cli(dir, ["build"], { runtime: NODE, env: { NO_COLOR: undefined } });
@@ -104,12 +104,12 @@ describe("bundling with esbuild", () => {
   test("environment variables reach browser bundles only via define", () => {
     const dir = createProject({
       ".env": "SECRET=top-secret-value",
-      "jeasx.config.js": /* js */ `export default {
+      "jeasx.config.js": `export default {
         ESBUILD_BROWSER_OPTIONS: () => ({ define: { "process.env.PUBLIC_API": '"public-value"' } }),
         BUN_BROWSER_OPTIONS: () => ({ define: { "process.env.PUBLIC_API": '"public-value"' } }),
       };`,
-      "src/[index].js": /* js */ `export default () => process.env.SECRET;`,
-      "src/index.js": /* js */ `console.log(process.env.SECRET, process.env.PUBLIC_API);`,
+      "src/[index].js": `export default () => process.env.SECRET;`,
+      "src/index.js": `console.log(process.env.SECRET, process.env.PUBLIC_API);`,
     });
     try {
       assert.equal(cli(dir, ["build"], { runtime: NODE }).status, 0);
@@ -126,10 +126,10 @@ describe("bundling with esbuild", () => {
 
   test("browser entries in a dedicated folder are served from the root", async () => {
     const dir = createProject({
-      "src/[index].js": /* js */ `export default () => "home";`,
-      "src/browser/index.tsx": /* tsx */ `const n: number = 1; console.log(n);`,
-      "src/browser/admin/index.css": /* css */ `body { margin: 0 }`,
-      "src/browser/utils/date.js": /* js */ `export const today = () => new Date();`,
+      "src/[index].js": `export default () => "home";`,
+      "src/browser/index.tsx": `const n: number = 1; console.log(n);`,
+      "src/browser/admin/index.css": `body { margin: 0 }`,
+      "src/browser/utils/date.js": `export const today = () => new Date();`,
     });
     try {
       assert.equal(cli(dir, ["build"], { runtime: NODE }).status, 0);
@@ -144,7 +144,7 @@ describe("bundling with esbuild", () => {
     // As in an installed project: node_modules/jeasx is this package.
     const dir = createProject({
       "tsconfig.json": JSON.stringify({ extends: "./node_modules/jeasx/tsconfig.json" }),
-      "src/[index].jsx": /* jsx */ `export default () => <p>extended</p>;`,
+      "src/[index].jsx": `export default () => <p>extended</p>;`,
     });
     try {
       mkdirSync(join(dir, "node_modules"));
@@ -158,7 +158,7 @@ describe("bundling with esbuild", () => {
   });
 
   test("development builds aren't minified", async () => {
-    const dir = createProject({ "src/[index].js": /* js */ `export default function route() {\n  return "dev";\n}` });
+    const dir = createProject({ "src/[index].js": `export default function route() {\n  return "dev";\n}` });
     // "jeasx dev" keeps watching, so wait for the first build and stop it.
     const child = spawn(NODE, [join(ROOT, "cli.js"), "dev"], {
       cwd: dir,

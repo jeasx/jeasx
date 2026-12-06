@@ -3,124 +3,124 @@ import { after, before, describe, test } from "node:test";
 import { cli, createProject, inject, removeProject } from "./support/helpers.js";
 
 const FILES = {
-  "jeasx.config.js": /* js */ `export default {
+  "jeasx.config.js": `export default {
     FASTIFY_SERVER_OPTIONS: () => ({ trustProxy: true }),
     FASTIFY_SERVER: async (fastify) => fastify.get("/custom-route", async () => "custom"),
   };`,
-  "src/[index].js": /* js */ `export default () => "home";`,
-  "src/[...guard].js": /* js */ `export default function ({ request, reply }) {
+  "src/[index].js": `export default () => "home";`,
+  "src/[...guard].js": `export default function ({ request, reply }) {
     if (request.path === "/forbidden") return reply.code(403).send("forbidden");
     this.root = "root-context";
     return { user: "alice" };
   }`,
-  "src/[page].js": /* js */ `export default ({ request }) => "page " + request.route + " " + request.path;`,
-  "src/[404].js": /* js */ `export default ({ request }) => "root 404 " + request.route;`,
-  "src/about/[index].js": /* js */ `export default ({ user }) => "about " + user;`,
-  "src/blog/[...path].js": /* js */ `export default ({ request }) => "blog " + request.path + " " + request.route;`,
-  "src/sub/[404].js": /* js */ `export default () => "sub 404";`,
-  "src/sub/[...path].js": /* js */ `export default () => null;`,
-  "src/teapot/[404].js": /* js */ `export default ({ reply }) => { reply.status(418); return "teapot"; };`,
-  "src/null404/[404].js": /* js */ `export default () => null;`,
-  "src/ctx/[...guard].js": /* js */ `export default function () { this.value = "guard-set"; }`,
-  "src/ctx/[index].js": /* js */ `export default function () { return this.root + " " + this.value; }`,
-  "src/props/[...guard].js": /* js */ `export default () => ({ user: "bob", extra: 1 });`,
-  "src/props/[index].js": /* js */ `export default ({ user, extra }) => user + extra;`,
+  "src/[page].js": `export default ({ request }) => "page " + request.route + " " + request.path;`,
+  "src/[404].js": `export default ({ request }) => "root 404 " + request.route;`,
+  "src/about/[index].js": `export default ({ user }) => "about " + user;`,
+  "src/blog/[...path].js": `export default ({ request }) => "blog " + request.path + " " + request.route;`,
+  "src/sub/[404].js": `export default () => "sub 404";`,
+  "src/sub/[...path].js": `export default () => null;`,
+  "src/teapot/[404].js": `export default ({ reply }) => { reply.status(418); return "teapot"; };`,
+  "src/null404/[404].js": `export default () => null;`,
+  "src/ctx/[...guard].js": `export default function () { this.value = "guard-set"; }`,
+  "src/ctx/[index].js": `export default function () { return this.root + " " + this.value; }`,
+  "src/props/[...guard].js": `export default () => ({ user: "bob", extra: 1 });`,
+  "src/props/[index].js": `export default ({ user, extra }) => user + extra;`,
   // Nested guards add props from root to edge; deeper guards override earlier props.
-  "src/nested/[...guard].js": /* js */ `export default ({ user }) => ({ level1: user, shared: "level1" });`,
-  "src/nested/a/[...guard].js": /* js */ `export default ({ level1 }) => ({ level2: level1 + "+2", shared: "level2" });`,
-  "src/nested/a/b/[...guard].js": /* js */ `export default () => undefined;`,
-  "src/nested/a/b/c/[...guard].js": /* js */ `export default ({ level2 }) => ({ level4: level2 + "+4" });`,
-  "src/nested/a/b/c/[index].js": /* js */ `export default ({ user, level1, level2, level4, shared }) => ({ user, level1, level2, level4, shared });`,
-  "src/nested/a/[...path].js": /* js */ `export default ({ level1, level2, level4, shared }) => ({ level1, level2, level4: level4 ?? null, shared });`,
-  "src/onlyguard/[...guard].js": /* js */ `export default () => ({ secret: "never" });`,
-  "src/arrayguard/[...guard].js": /* js */ `export default () => [1, 2];`,
-  "src/arrayguard/[index].js": /* js */ `export default () => "unreachable";`,
-  "src/json/[index].js": /* js */ `export default () => ({ a: 1 });`,
-  "src/array/[index].js": /* js */ `export default () => [1, 2];`,
-  "src/number/[index].js": /* js */ `export default () => 42;`,
-  "src/default/[index].js": /* js */ `export default "plain default";`,
-  "src/nodefault/[index].js": /* js */ `export const x = 1;`,
-  "src/readable/[index].js": /* js */ `import { Readable } from "node:stream";
+  "src/nested/[...guard].js": `export default ({ user }) => ({ level1: user, shared: "level1" });`,
+  "src/nested/a/[...guard].js": `export default ({ level1 }) => ({ level2: level1 + "+2", shared: "level2" });`,
+  "src/nested/a/b/[...guard].js": `export default () => undefined;`,
+  "src/nested/a/b/c/[...guard].js": `export default ({ level2 }) => ({ level4: level2 + "+4" });`,
+  "src/nested/a/b/c/[index].js": `export default ({ user, level1, level2, level4, shared }) => ({ user, level1, level2, level4, shared });`,
+  "src/nested/a/[...path].js": `export default ({ level1, level2, level4, shared }) => ({ level1, level2, level4: level4 ?? null, shared });`,
+  "src/onlyguard/[...guard].js": `export default () => ({ secret: "never" });`,
+  "src/arrayguard/[...guard].js": `export default () => [1, 2];`,
+  "src/arrayguard/[index].js": `export default () => "unreachable";`,
+  "src/json/[index].js": `export default () => ({ a: 1 });`,
+  "src/array/[index].js": `export default () => [1, 2];`,
+  "src/number/[index].js": `export default () => 42;`,
+  "src/default/[index].js": `export default "plain default";`,
+  "src/nodefault/[index].js": `export const x = 1;`,
+  "src/readable/[index].js": `import { Readable } from "node:stream";
     export default () => Readable.from(["a", "b"]);`,
-  "src/webstream/[index].js": /* js */ `export default () => new ReadableStream({
+  "src/webstream/[index].js": `export default () => new ReadableStream({
       start(c) { c.enqueue(new TextEncoder().encode("web")); c.close(); } });`,
-  "src/bytes/[index].js": /* js */ `export default () => new TextEncoder().encode("bytes");`,
-  "src/response/[index].js": /* js */ `export default () => new Response("resp", { status: 201, headers: { "content-type": "text/plain" } });`,
-  "src/typed/[index].js": /* js */ `export default ({ reply }) => { reply.type("text/plain"); return "typed"; };`,
-  "src/sent/[index].js": /* js */ `export default ({ reply }) => { reply.send("sent directly"); };`,
-  "src/throws/[index].js": /* js */ `export default () => { throw new Error("boom"); };`,
-  "src/async/[index].js": /* js */ `export default async () => { await new Promise((r) => setTimeout(r, 5)); return "async"; };`,
-  "src/handler/[index].js": /* js */ `export default function () {
+  "src/bytes/[index].js": `export default () => new TextEncoder().encode("bytes");`,
+  "src/response/[index].js": `export default () => new Response("resp", { status: 201, headers: { "content-type": "text/plain" } });`,
+  "src/typed/[index].js": `export default ({ reply }) => { reply.type("text/plain"); return "typed"; };`,
+  "src/sent/[index].js": `export default ({ reply }) => { reply.send("sent directly"); };`,
+  "src/throws/[index].js": `export default () => { throw new Error("boom"); };`,
+  "src/async/[index].js": `export default async () => { await new Promise((r) => setTimeout(r, 5)); return "async"; };`,
+  "src/handler/[index].js": `export default function () {
     this.responseHandler = async function (payload) { return payload.toUpperCase() + this.root; };
     return "handled";
   }`,
-  "src/jsx/[index].jsx": /* jsx */ `export default function ({ user }) {
+  "src/jsx/[index].jsx": `export default function ({ user }) {
     return <p class="x">Hello {user}</p>;
   }`,
-  "src/ip/[index].js": /* js */ `export default ({ request }) => request.ip;`,
-  "src/[health].json": /* json */ `{ "status": "ok" }`,
-  "src/csrf/[...guard].js": /* js */ `export default ({ request }) => request.method === "POST"
+  "src/ip/[index].js": `export default ({ request }) => request.ip;`,
+  "src/[health].json": `{ "status": "ok" }`,
+  "src/csrf/[...guard].js": `export default ({ request }) => request.method === "POST"
     ? new Response("cross site", { status: 403, headers: { "content-type": "text/plain" } })
     : undefined;`,
-  "src/csrf/[index].js": /* js */ `export default () => "csrf ok";`,
-  "src/redirect/[index].js": /* js */ `export default () => new Response(null, { status: 303, headers: { location: "/about" } });`,
-  "src/reply-redirect/[index].js": /* js */ `export default ({ reply }) => reply.redirect("/about", 301);`,
-  "src/[export.csv].js": /* js */ `export default () => new Response("a,b\\n1,2", { headers: {
+  "src/csrf/[index].js": `export default () => "csrf ok";`,
+  "src/redirect/[index].js": `export default () => new Response(null, { status: 303, headers: { location: "/about" } });`,
+  "src/reply-redirect/[index].js": `export default ({ reply }) => reply.redirect("/about", 301);`,
+  "src/[export.csv].js": `export default () => new Response("a,b\\n1,2", { headers: {
     "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="x.csv"' } });`,
-  "src/echo/[index].js": /* js */ `export default ({ request }) => ({ body: request.body, query: request.query });`,
-  "src/counter/[index].js": /* js */ `export default function () {
+  "src/echo/[index].js": `export default ({ request }) => ({ body: request.body, query: request.query });`,
+  "src/counter/[index].js": `export default function () {
     this.count = (this.count ?? 0) + 1;
     return String(this.count);
   }`,
-  "src/falsy/[empty].js": /* js */ `export default () => "";`,
-  "src/falsy/[false].js": /* js */ `export default () => false;`,
-  "src/falsy/[zero].js": /* js */ `export default () => 0;`,
-  "src/segments/[...path].js": /* js */ `export default ({ request }) => request.path + " " + request.url;`,
-  "src/[hello world].js": /* js */ `export default () => "spaced route";`,
-  "src/[über].js": /* js */ `export default () => "unicode route";`,
-  "src/[v1.2].js": /* js */ `export default () => "dotted route";`,
-  "src/slow/[index].js": /* js */ `export default async function ({ request }) {
+  "src/falsy/[empty].js": `export default () => "";`,
+  "src/falsy/[false].js": `export default () => false;`,
+  "src/falsy/[zero].js": `export default () => 0;`,
+  "src/segments/[...path].js": `export default ({ request }) => request.path + " " + request.url;`,
+  "src/[hello world].js": `export default () => "spaced route";`,
+  "src/[über].js": `export default () => "unicode route";`,
+  "src/[v1.2].js": `export default () => "dotted route";`,
+  "src/slow/[index].js": `export default async function ({ request }) {
     this.id = request.query.id;
     await new Promise((r) => setTimeout(r, Number(request.query.ms)));
     return this.id + ":" + request.query.id;
   }`,
-  "src/guard-throws/[...guard].js": /* js */ `export default async () => { throw new Error("guard failed"); };`,
-  "src/guard-throws/[index].js": /* js */ `export default () => "unreachable";`,
-  "src/handler-throws/[index].js": /* js */ `export default function () {
+  "src/guard-throws/[...guard].js": `export default async () => { throw new Error("guard failed"); };`,
+  "src/guard-throws/[index].js": `export default () => "unreachable";`,
+  "src/handler-throws/[index].js": `export default function () {
     this.responseHandler = () => { throw new Error("handler failed"); };
     return "never sent";
   }`,
-  "src/handler-404/[...guard].js": /* js */ `export default function ({ reply }) {
+  "src/handler-404/[...guard].js": `export default function ({ reply }) {
     this.responseHandler = (payload) => "handled " + reply.statusCode + " " + payload;
   }`,
-  "src/jsx-head/[index].jsx": /* jsx */ `export default () => <p>head</p>;`,
-  "src/arraybuffer/[index].js": /* js */ `export default () => new TextEncoder().encode("ab").buffer;`,
-  "src/blob/[index].js": /* js */ `export default () => new Blob(["blob"]);`,
+  "src/jsx-head/[index].jsx": `export default () => <p>head</p>;`,
+  "src/arraybuffer/[index].js": `export default () => new TextEncoder().encode("ab").buffer;`,
+  "src/blob/[index].js": `export default () => new Blob(["blob"]);`,
   // Order of named, index and dynamic routes in the same folder.
-  "src/order/[a].js": /* js */ `export default () => "named a";`,
-  "src/order/a/[index].js": /* js */ `export default () => "index a";`,
-  "src/order/b/[index].js": /* js */ `export default () => "index b";`,
-  "src/order/[c].js": /* js */ `export default () => undefined;`,
-  "src/order/[...path].js": /* js */ `export default ({ request }) => "dynamic " + request.path;`,
+  "src/order/[a].js": `export default () => "named a";`,
+  "src/order/a/[index].js": `export default () => "index a";`,
+  "src/order/b/[index].js": `export default () => "index b";`,
+  "src/order/[c].js": `export default () => undefined;`,
+  "src/order/[...path].js": `export default ({ request }) => "dynamic " + request.path;`,
   // Modules without brackets are no endpoints.
-  "src/order/helper.js": /* js */ `export default () => "helper";`,
-  "src/[uses-helper].js": /* js */ `import helper from "./order/helper.js"; export default helper;`,
-  "src/api/[posts.json].js": /* js */ `export default ({ request, reply }) => {
+  "src/order/helper.js": `export default () => "helper";`,
+  "src/[uses-helper].js": `import helper from "./order/helper.js"; export default helper;`,
+  "src/api/[posts.json].js": `export default ({ request, reply }) => {
     if (request.method === "POST") {
       reply.status(201);
       return { created: request.body.title };
     }
     return { tags: request.query.tag };
   };`,
-  "src/this-props/[...guard].js": /* js */ `export default function () { return { this: this }; }`,
-  "src/this-props/[index].js": /* js */ `export default function (props) { return String(props.this === this); }`,
+  "src/this-props/[...guard].js": `export default function () { return { this: this }; }`,
+  "src/this-props/[index].js": `export default function (props) { return String(props.this === this); }`,
   // Each route bundles its own copy of a module; globalThis is shared.
-  "src/counter-lib.js": /* js */ `let count = 0;
+  "src/counter-lib.js": `let count = 0;
     export const next = () => ++count;
     export const nextShared = () => (globalThis.sharedCount = (globalThis.sharedCount ?? 0) + 1);`,
-  "src/copies/[a].js": /* js */ `import { next, nextShared } from "../counter-lib.js"; export default () => next() + " " + nextShared();`,
-  "src/copies/[b].js": /* js */ `import { next, nextShared } from "../counter-lib.js"; export default () => next() + " " + nextShared();`,
-  "src/method/[index].js": /* js */ `export default ({ request }) => request.method;`,
+  "src/copies/[a].js": `import { next, nextShared } from "../counter-lib.js"; export default () => next() + " " + nextShared();`,
+  "src/copies/[b].js": `import { next, nextShared } from "../counter-lib.js"; export default () => next() + " " + nextShared();`,
+  "src/method/[index].js": `export default ({ request }) => request.method;`,
 };
 
 for (const mode of ["production", "development"]) {
@@ -418,10 +418,10 @@ for (const mode of ["production", "development"]) {
 describe("routing without any route", () => {
   test("answers with an empty 404", () => {
     const dir = createProject({
-      "src/a/[index].js": /* js */ `export default () => null;`,
+      "src/a/[index].js": `export default () => null;`,
       // Props of guards must never be sent, even if no route answers at all.
-      "src/[...guard].js": /* js */ `export default () => ({ secret: "props" });`,
-      "src/handled/[...guard].js": /* js */ `export default function ({ reply }) {
+      "src/[...guard].js": `export default () => ({ secret: "props" });`,
+      "src/handled/[...guard].js": `export default function ({ reply }) {
         this.responseHandler = (payload) => "handled " + reply.statusCode + " " + payload;
       }`,
     });
@@ -443,13 +443,13 @@ describe("routing without any route", () => {
 
 describe("development mode", () => {
   test("reloads changed modules and picks up new routes, production doesn't", () => {
-    const dir = createProject({ "src/[index].js": /* js */ `export default () => "v1";` });
+    const dir = createProject({ "src/[index].js": `export default () => "v1";` });
     try {
       assert.equal(cli(dir, ["build"]).status, 0);
       const steps = [
         { url: "/" },
         { url: "/new" },
-        { write: { "dist/[index].js": /* js */ `export default () => "v2";`, "dist/new/[index].js": /* js */ `export default () => "new";` } },
+        { write: { "dist/[index].js": `export default () => "v2";`, "dist/new/[index].js": `export default () => "new";` } },
         { url: "/" },
         { url: "/new" },
       ];
@@ -469,9 +469,9 @@ describe("development mode", () => {
 
   test("deleted routes and paths through files fall through", () => {
     const dir = createProject({
-      "src/[index].js": /* js */ `export default () => "home";`,
-      "src/gone/[index].js": /* js */ `export default () => "gone";`,
-      "src/[404].js": /* js */ `export default () => "404";`,
+      "src/[index].js": `export default () => "home";`,
+      "src/gone/[index].js": `export default () => "gone";`,
+      "src/[404].js": `export default () => "404";`,
     });
     try {
       assert.equal(cli(dir, ["build"]).status, 0);
@@ -489,11 +489,11 @@ describe("development mode", () => {
   });
 
   test("module load errors are reported as 500", () => {
-    const dir = createProject({ "src/[index].js": /* js */ `export default () => "ok";` });
+    const dir = createProject({ "src/[index].js": `export default () => "ok";` });
     try {
       assert.equal(cli(dir, ["build"]).status, 0);
       const { writeFileSync } = process.getBuiltinModule("node:fs");
-      writeFileSync(`${dir}/dist/[index].js`, /* js */ `import "./does-not-exist.js";`);
+      writeFileSync(`${dir}/dist/[index].js`, `import "./does-not-exist.js";`);
       for (const env of [{}, { NODE_ENV: "development" }]) {
         assert.equal(inject(dir, [{ url: "/" }], env)[0].statusCode, 500);
       }
@@ -507,8 +507,8 @@ describe("project paths with special characters", () => {
   test("config, routes and files are found", () => {
     const dir = createProject(
       {
-        "jeasx.config.js": /* js */ `export default { FASTIFY_SERVER: (fastify) => fastify.get("/config", async () => "config") };`,
-        "src/[index].js": /* js */ `export default () => "home";`,
+        "jeasx.config.js": `export default { FASTIFY_SERVER: (fastify) => fastify.get("/config", async () => "config") };`,
+        "src/[index].js": `export default () => "home";`,
         "public/file.txt": "file",
       },
       " with space #1 100%",
@@ -527,17 +527,17 @@ describe("project paths with special characters", () => {
 
 describe("config variants", () => {
   const variants = {
-    "sync functions, options without values": /* js */ `export default {
+    "sync functions, options without values": `export default {
       FASTIFY_SERVER_OPTIONS: () => undefined,
       FASTIFY_SEND_OPTIONS: () => undefined,
       FASTIFY_SERVER: (fastify) => fastify.get("/extra", async () => "extra"),
     };`,
-    "async functions": /* js */ `export default {
+    "async functions": `export default {
       FASTIFY_SERVER_OPTIONS: async () => ({}),
       FASTIFY_SEND_OPTIONS: async () => ({}),
       FASTIFY_SERVER: async (fastify) => fastify.get("/extra", async () => "extra"),
     };`,
-    "plugins registered without await": /* js */ `export default {
+    "plugins registered without await": `export default {
       FASTIFY_SERVER: (fastify) => fastify.register(async (instance) => {
         await new Promise((r) => setTimeout(r, 10));
         instance.get("/extra", async () => "extra");
@@ -546,7 +546,7 @@ describe("config variants", () => {
   };
   for (const [name, config] of Object.entries(variants)) {
     test(name, () => {
-      const dir = createProject({ "jeasx.config.js": config, "src/[index].js": /* js */ `export default () => "home";` });
+      const dir = createProject({ "jeasx.config.js": config, "src/[index].js": `export default () => "home";` });
       try {
         assert.equal(cli(dir, ["build"]).status, 0);
         assert.deepEqual(inject(dir, [{ url: "/" }, { url: "/extra" }]).map((r) => r.body), ["home", "extra"]);

@@ -63,9 +63,6 @@ tests run twice, against the production build and in development mode.
 | `env.test.js`            | Loading of `.env` files                                                  |
 | `server.test.js`         | `jeasx start` and `jeasx dev` on real ports, use from other servers      |
 
-Code in test fixtures is marked with comments like `/* jsx */`, so editor
-extensions such as es6-string-html can highlight it.
-
 ## License
 
 [MIT](LICENSE.txt) © Maik Jablonski

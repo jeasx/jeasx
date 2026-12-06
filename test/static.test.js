@@ -6,27 +6,27 @@ import { after, before, describe, test } from "node:test";
 import { cli, createProject, inject, removeProject, ROOT } from "./support/helpers.js";
 
 const FILES = {
-  "jeasx.config.js": /* js */ `export default {
+  "jeasx.config.js": `export default {
     // "root" is always replaced by the project directory.
     FASTIFY_SEND_OPTIONS: async () => ({ root: "/etc", ...(process.env.DOTFILES ? { dotfiles: process.env.DOTFILES } : {}) }),
   };`,
-  "src/[404].js": /* js */ `export default ({ request }) => "404 " + request.method;`,
-  "src/[...path].js": /* js */ `export default ({ request, reply }) => request.method === "POST" ? "post " + request.path : (reply.file ? "has file" : null);`,
-  "src/index.js": /* js */ `console.log("browser");`,
+  "src/[404].js": `export default ({ request }) => "404 " + request.method;`,
+  "src/[...path].js": `export default ({ request, reply }) => request.method === "POST" ? "post " + request.path : (reply.file ? "has file" : null);`,
+  "src/index.js": `console.log("browser");`,
   // An entry point must not be imported by another one: Bun fails on the duplicate output.
-  "src/page.css": /* css */ `body { color: red; }`,
-  "src/[page].js": /* js */ `import "./page.css"; export default () => "page";`,
-  "src/private/[...guard].js": /* js */ `export default ({ reply }) => reply.code(401).send("denied");`,
+  "src/page.css": `body { color: red; }`,
+  "src/[page].js": `import "./page.css"; export default () => "page";`,
+  "src/private/[...guard].js": `export default ({ reply }) => reply.code(401).send("denied");`,
   "public/private/secret.txt": "secret",
   // Keeps the file of a request, so a later request can check if its stream was closed.
-  "src/leak/[...guard].js": /* js */ `export default ({ reply }) => {
+  "src/leak/[...guard].js": `export default ({ reply }) => {
     globalThis.leakedFile = reply.file;
     return "answered by guard";
   };`,
-  "src/[leak-check].js": /* js */ `export default () => String(globalThis.leakedFile?.stream.destroyed);`,
+  "src/[leak-check].js": `export default () => String(globalThis.leakedFile?.stream.destroyed);`,
   "public/leak/file.txt": "never sent",
   // A response handler of a guard also applies to static files below it.
-  "src/handled/[...guard].js": /* js */ `export default function () {
+  "src/handled/[...guard].js": `export default function () {
     this.responseHandler = async (payload) => {
       let text = "";
       for await (const chunk of payload) text += chunk;
@@ -35,14 +35,14 @@ const FILES = {
   }`,
   "public/handled/file.txt": "handled file",
   // Guards can change the headers of static files or drop them.
-  "src/cached/[...guard].js": /* js */ `export default ({ reply }) => {
+  "src/cached/[...guard].js": `export default ({ reply }) => {
     if (reply.file) {
       delete reply.file.headers["ETag"];
       reply.file.headers["Cache-Control"] = "public, no-cache";
     }
   };`,
   "public/cached/file.txt": "cached",
-  "src/dropped/[...guard].js": /* js */ `export default ({ reply }) => {
+  "src/dropped/[...guard].js": `export default ({ reply }) => {
     if (reply.file) {
       reply.file.stream.destroy();
       reply.file = undefined;
@@ -69,9 +69,9 @@ const FILES = {
   "public/range.txt": "0123456789",
   // Files and routes with the same path.
   "public/clash.txt": "file wins",
-  "src/[clash.txt].js": /* js */ `export default () => "named route";`,
+  "src/[clash.txt].js": `export default () => "named route";`,
   "public/both": "file wins too",
-  "src/both/[index].js": /* js */ `export default () => "index route";`,
+  "src/both/[index].js": `export default () => "index route";`,
 };
 
 for (const mode of ["production", "development"]) {
@@ -226,7 +226,7 @@ for (const mode of ["production", "development"]) {
 
 describe("files in folders named like routes", () => {
   test("are served, as only the last path segment counts", () => {
-    const dir = createProject({ "src/[404].js": /* js */ `export default () => "404";` });
+    const dir = createProject({ "src/[404].js": `export default () => "404";` });
     try {
       assert.equal(cli(dir, ["build"]).status, 0);
       // E.g. written by a bundler plugin; the manifest is built again to include it.
@@ -246,7 +246,7 @@ describe("files in folders named like routes", () => {
 
 describe("static files added after build", () => {
   test("are served in development only; symlinks are skipped by the manifest", () => {
-    const dir = createProject({ "public/a.txt": "a", "src/[404].js": /* js */ `export default () => "404";` });
+    const dir = createProject({ "public/a.txt": "a", "src/[404].js": `export default () => "404";` });
     try {
       writeFileSync(join(dir, "target.txt"), "linked");
       mkdirSync(join(dir, "public", "dir"));
