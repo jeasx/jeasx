@@ -30,7 +30,6 @@ const { values: args } = parseArgs({
 });
 
 const env = { ...process.env, NODE_ENV: "production" };
-for (const key of Object.keys(env)) if (key.startsWith("NODE_TEST")) delete env[key];
 
 // Build the fixture project.
 rmSync(DIR, { recursive: true, force: true });
@@ -50,7 +49,9 @@ const build = spawnSync(process.execPath, [join(ROOT, "cli.js"), "build"], {
   env,
   encoding: "utf8",
 });
-if (build.status !== 0) throw new Error(`build failed:\n${build.stdout}\n${build.stderr}`);
+if (build.status !== 0) {
+  throw new Error(`build failed:\n${build.stdout}\n${build.stderr}`);
+}
 
 // Bun reports a Node version in process.version, so it is asked directly.
 const RUNTIME = globalThis.Bun
@@ -75,7 +76,9 @@ for (let r = 1; r <= Number(args.runs); r++) {
     ["--expose-gc", join(ROOT, "bench", "worker.js"), JSON.stringify(options)],
     { cwd: DIR, env, encoding: "utf8" },
   );
-  if (result.status !== 0) throw new Error(`run failed:\n${result.stdout}\n${result.stderr}`);
+  if (result.status !== 0) {
+    throw new Error(`run failed:\n${result.stdout}\n${result.stderr}`);
+  }
   runs.push(JSON.parse(result.stdout.trim().split("\n").pop()));
 }
 rmSync(DIR, { recursive: true, force: true });
@@ -116,9 +119,6 @@ for (const [name, r] of Object.entries(results)) {
 console.table(rows);
 
 if (args.save) {
-  writeFileSync(
-    args.save,
-    JSON.stringify({ runtime: RUNTIME, options, results }, null, 2),
-  );
+  writeFileSync(args.save, JSON.stringify({ runtime: RUNTIME, options, results }, null, 2));
   console.log(`saved to ${args.save}`);
 }
