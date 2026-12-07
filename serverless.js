@@ -325,7 +325,7 @@ function decodePath(url) {
   // contain no encoded characters and no repeated slashes.
   const index = url.indexOf("?");
   let path = index === -1 ? url : url.slice(0, index);
-  if (path.charCodeAt(0) !== 47 /* "/" */) {
+  if (!path.startsWith("/")) {
     path = path.replace(ABSOLUTE_FORM, "") || "/";
   }
   if (path.includes("%")) {
@@ -334,7 +334,7 @@ function decodePath(url) {
   if (SLASHES.test(path)) {
     path = path.replace(/[\\/]+/g, "/");
   }
-  if (path.charCodeAt(0) !== 47 || path.includes("\0") || DOT_SEGMENT.test(path)) {
+  if (!path.startsWith("/") || path.includes("\0") || DOT_SEGMENT.test(path)) {
     return undefined;
   }
   return path;
