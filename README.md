@@ -63,6 +63,28 @@ tests run twice, against the production build and in development mode.
 | `env.test.js`            | Loading of `.env` files                                                  |
 | `server.test.js`         | `jeasx start` and `jeasx dev` on real ports, use from other servers      |
 
+### Benchmark
+
+```sh
+npm run bench                          # Node.js
+bun bench/run.js                       # Bun
+npm run bench -- --save base.json      # store results, e.g. before a change
+npm run bench -- --compare base.json   # show the change against stored results
+```
+
+The benchmark builds a small but realistic app (`bench/project.js`) into
+`bench/.tmp`: guards, a JSX layout, a large page of async components, a
+catch-all route, a JSON API, static files and a 404 page. It runs it in
+production mode and sends requests with Fastify's `inject`, so no network is
+involved and the numbers cover only Jeasx and Fastify. Each scenario runs in
+a fresh process per run (`--runs 5 --duration 2000 --warmup 500
+--concurrency 10` by default). The table shows the median requests per second,
+the spread between runs (`±%`) and p50/p99 latencies; a final `mixed`
+scenario sends a weighted mix of all requests.
+
+Compare results only on the same machine and runtime, and treat differences
+smaller than the spread as noise.
+
 ## License
 
 [MIT](LICENSE.txt) © Maik Jablonski

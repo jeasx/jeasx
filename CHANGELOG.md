@@ -8,6 +8,10 @@
   static files, the CLI, both bundlers, `.env` loading and the servers. They
   need no extra dependencies: run `npm test` for Node.js and `bun test` for
   Bun.
+- **Benchmark.** `npm run bench` (or `bun bench/run.js`) measures request
+  handling for common scenarios, such as JSX pages, guards, a JSON API and
+  static files, in production mode. Store results with `--save base.json` and
+  compare a change against them with `--compare base.json`.
 
 ### 🐛 Fixes
 
