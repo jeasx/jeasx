@@ -51,7 +51,8 @@
     "./*": "./*"
   },
   "scripts": {
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "bench": "node bench/run.js"
   },
   "dependencies": {
     "@fastify/send": "4.2.1",
