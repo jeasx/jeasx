@@ -12,6 +12,9 @@
   handling for common scenarios, such as JSX pages, guards, a JSON API and
   static files, in production mode. Store results with `--save base.json` and
   compare a change against them with `--compare base.json`.
+- **`.env` loading no longer checks for `process.loadEnvFile`.** All
+  supported runtimes provide it, so the files are now loaded without a
+  feature check.
 
 ### 🐛 Fixes
 
