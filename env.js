@@ -16,10 +16,8 @@ import { existsSync } from "node:fs";
  * set in a file doesn't select .env.<NODE_ENV>(.local).
  */
 export default function env() {
-  if (typeof process.loadEnvFile === "function") {
-    const env = process.env.NODE_ENV;
-    [...(env ? [`.env.${env}.local`, `.env.${env}`] : []), ".env.local", ".env", ".env.defaults"]
-      .filter(existsSync)
-      .forEach(process.loadEnvFile);
-  }
+  const env = process.env.NODE_ENV;
+  [...(env ? [`.env.${env}.local`, `.env.${env}`] : []), ".env.local", ".env", ".env.defaults"]
+    .filter(existsSync)
+    .forEach(process.loadEnvFile);
 }
