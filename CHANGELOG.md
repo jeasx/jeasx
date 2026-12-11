@@ -36,6 +36,7 @@
 ### 📦 Dependency updates
 
 - `jsx-async-runtime@3.1.0`
+- `fastify@5.12.9`
 - `@types/node@26.6.12`
 
 ## 2026-12-09 - Jeasx 3.1.2 released
