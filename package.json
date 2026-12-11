@@ -58,7 +58,7 @@
     "@fastify/send": "4.2.1",
     "@types/node": "26.6.12",
     "esbuild": "0.28.2",
-    "fastify": "5.12.8",
+    "fastify": "5.12.9",
     "jsx-async-runtime": "3.1.0"
   },
   "allowScripts": {
