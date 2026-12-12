@@ -1,41 +1,23 @@
 # Changelog
 
-## Unreleased
+## 2026-12-12 - Jeasx 3.2.0 released
 
-### ✨ Features in `jsx-async-runtime` 3.1.0
+### ✨ New in `jsx-async-runtime`
 
-- **Stream trusted markup with `html()`.** `html()` now also accepts a
-  stream of markup, such as a `ReadableStream` like a `fetch()` body or any
-  other async iterable of strings or bytes:
-  `<div>{html((await fetch(url)).body)}</div>`. Chunks are rendered
-  unescaped as they arrive and streamed to the browser right away. Byte
-  chunks are decoded as UTF-8, even when a character is split between two
-  chunks. `html(null)` and `html(undefined)` render nothing, so a response
-  without a body (e.g. a 204) needs no check.
-- **Check custom `jsxToString` overrides.** If you only pass strings to
-  `html()` and have no `this.jsxToString` override that reads
-  `jsxElement.html`, nothing changes for you. Otherwise, note that
-  `jsxElement.html` can now be a stream (typed
-  `string | AsyncIterable<string | Uint8Array>`). An override that returns
-  it as is would escape the markup of a stream, so only return it when it is
-  a string and pass everything else on to the default rendering:
-
-  ```jsx
-  this.jsxToString = function (jsxElement) {
-    if (
-      isJsxNode(jsxElement) &&
-      jsxElement.type === "html" &&
-      typeof jsxElement.html === "string"
-    ) {
-      return jsxElement.html;
-    }
-    return jsxToString.call(this, jsxElement);
-  };
-  ```
+- **Stream trusted markup with `html()`.** `html()` accepts a stream, e.g.
+  `html((await fetch(url)).body)`, and renders its chunks unescaped as they
+  arrive. `html(null)` renders nothing. Custom `this.jsxToString` overrides
+  should return `jsxElement.html` only if it is a string and pass streams on
+  to `jsxToString.call(this, jsxElement)`.
+- **XML mode.** Set `this.jsxXML = true` to render XML instead of HTML, e.g.
+  for RSS/Atom feeds, sitemaps or SVG files. There are no void tags, empty
+  tags are self-closed and `true` attributes render as `name=""`. Write the
+  XML declaration and `CDATA` with `html()`, and strip control characters
+  XML 1.0 forbids from untrusted text.
 
 ### 📦 Dependency updates
 
-- `jsx-async-runtime@3.1.0`
+- `jsx-async-runtime@3.2.0`
 - `fastify@5.12.9`
 - `@types/node@26.6.12`
 
