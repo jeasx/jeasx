@@ -1,6 +1,6 @@
 # Changelog
 
-## 2026-12-14 - Jeasx 3.2.2 released
+## 2026-12-14 - Jeasx 3.2.3 released
 
 ### 🐛 Fixes
 
