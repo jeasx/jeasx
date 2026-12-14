@@ -74,13 +74,7 @@ export default await FASTIFY_SERVER(
       // response also covers routes which send the stream via reply.send().
       reply.raw.once("close", () => reply.file?.stream.destroy());
 
-      let payload = await handler(request, reply);
-      // Bytes from another realm (e.g. a node:vm context) fail instanceof Uint8Array,
-      // here and in Fastify, which would send them as JSON. A Buffer on the same memory
-      // sends them as bytes, like jsx-async-runtime renders them as text.
-      if (types.isUint8Array(payload) && !(payload instanceof Uint8Array)) {
-        payload = Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength);
-      }
+      const payload = await handler(request, reply);
       if (
         reply.getHeader("content-type") === undefined &&
         (typeof payload === "string" ||
@@ -380,11 +374,26 @@ function decodePath(url) {
  * @param {unknown} response
  */
 async function renderResponse(context, response) {
-  const payload = isJsxNode(response) ? jsxToStream.call(context, response) : response;
+  const payload = toLocalBytes(
+    isJsxNode(response) ? jsxToStream.call(context, response) : response,
+  );
   // Post-process the payload with an optional response handler
   const responseHandler = context["responseHandler"];
   return typeof responseHandler === "function"
-    ? await responseHandler.call(context, payload)
+    ? toLocalBytes(await responseHandler.call(context, payload))
+    : payload;
+}
+
+/**
+ * Bytes from another realm (e.g. a node:vm context) fail instanceof Uint8Array,
+ * in Jeasx, in response handlers and in Fastify, which would send them as JSON.
+ * A Buffer on the same memory makes them bytes of this realm, so they are sent
+ * as bytes, like jsx-async-runtime renders them as text.
+ * @param {unknown} payload
+ */
+function toLocalBytes(payload) {
+  return types.isUint8Array(payload) && !(payload instanceof Uint8Array)
+    ? Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength)
     : payload;
 }
 

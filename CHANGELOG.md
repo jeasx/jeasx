@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-14 - Jeasx 3.2.2 released
+
+### 🐛 Fixes
+
+- **Response handlers get bytes from another realm as bytes.** Since 3.2.1,
+  a route's `Uint8Array` from e.g. a `node:vm` context is sent as bytes,
+  but `this.responseHandler` still got it unchanged, so an
+  `instanceof Uint8Array` check in the handler failed. It now gets bytes
+  of this realm, and bytes from another realm that it returns are sent as
+  bytes, too.
+
 ## 2026-12-14 - Jeasx 3.2.1 released
 
 ### 🐛 Fixes
