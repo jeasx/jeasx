@@ -55,6 +55,9 @@ const FILES = {
   "src/webstream/[index].js": `export default () => new ReadableStream({
       start(c) { c.enqueue(new TextEncoder().encode("web")); c.close(); } });`,
   "src/bytes/[index].js": `export default () => new TextEncoder().encode("bytes");`,
+  // A view into a larger buffer, so a wrong offset or length shows.
+  "src/realm-bytes/[index].js": `import vm from "node:vm";
+    export default () => vm.runInNewContext("new Uint8Array([0, 114, 101, 97, 108, 109, 0]).subarray(1, 6)");`,
   "src/response/[index].js": `export default () => new Response("resp", { status: 201, headers: { "content-type": "text/plain" } });`,
   "src/typed/[index].js": `export default ({ reply }) => { reply.type("text/plain"); return "typed"; };`,
   "src/sent/[index].js": `export default ({ reply }) => { reply.send("sent directly"); };`,
@@ -476,6 +479,15 @@ for (const mode of ["production", "development"]) {
       assert.deepEqual(
         [response.statusCode, response.body, response.headers["content-type"]],
         [200, "ab", "text/plain"],
+      );
+    });
+
+    test("bytes from another realm are sent like other bytes", () => {
+      // They fail instanceof Uint8Array, in Jeasx and in Fastify, which would send them as JSON.
+      const response = get("/realm-bytes");
+      assert.deepEqual(
+        [response.body, response.headers["content-type"]],
+        ["realm", "text/html; charset=utf-8"],
       );
     });
 

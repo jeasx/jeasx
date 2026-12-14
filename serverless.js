@@ -5,6 +5,7 @@ import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
+import { types } from "node:util";
 import env from "./env.js";
 
 env();
@@ -73,7 +74,13 @@ export default await FASTIFY_SERVER(
       // response also covers routes which send the stream via reply.send().
       reply.raw.once("close", () => reply.file?.stream.destroy());
 
-      const payload = await handler(request, reply);
+      let payload = await handler(request, reply);
+      // Bytes from another realm (e.g. a node:vm context) fail instanceof Uint8Array,
+      // here and in Fastify, which would send them as JSON. A Buffer on the same memory
+      // sends them as bytes, like jsx-async-runtime renders them as text.
+      if (types.isUint8Array(payload) && !(payload instanceof Uint8Array)) {
+        payload = Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength);
+      }
       if (
         reply.getHeader("content-type") === undefined &&
         (typeof payload === "string" ||

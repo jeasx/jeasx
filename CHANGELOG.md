@@ -1,37 +1,30 @@
 # Changelog
 
-## Unreleased
+## 2026-12-14 - Jeasx 3.2.1 released
 
 ### 🐛 Fixes
 
-- **A reply sent without returning it stops all further routes.** After each
-  route, Jeasx checked `reply.sent`, which Fastify only sets once the
-  response is finished. If a route or guard called `reply.send()` without
-  returning `reply` while the response was still pending (a stream, an async
-  `onSend` hook such as compression, or an async error handler for
-  `reply.send(error)`), the next routes ran as well, e.g. `[...path]`,
-  `[404]` or the route behind a guard that denied access with
-  `reply.code(401).send()`. What the client got depended on timing: a file
-  download could come back as the 404 page (in production), be cut off
-  (large files in development) or look right (small files in development),
-  and Fastify could warn "Reply was already sent". Jeasx now marks the reply
-  as soon as `reply.send()` is called, in its own `onSend` and `onError`
-  hooks, which run before those from `jeasx.config.js`, and waits for the
-  response to finish. Routes which `return reply.send(...)` were never
+- **A reply sent without returning it stops all further routes.** If a route
+  or guard called `reply.send()` without `return` while the response was
+  still pending (a stream, an async `onSend` hook or an async error
+  handler), the next routes ran as well, e.g. `[404]` or the route behind a
+  guard that denied access. A file download could come back as the 404
+  page or be cut off. `return reply.send(...)` was never affected.
+- **Bytes from another realm are handled like other bytes.** A `Uint8Array`
+  from e.g. a `node:vm` context was sent as JSON when returned by a route,
+  and rendered as a list of numbers in JSX. It is now sent as bytes and
+  rendered as UTF-8 text.
+- **The dev server no longer stalls on paths full of brackets.** A request
+  for a long path like `/[[[[...` blocked `jeasx dev` for about 100 ms, due
+  to a regular expression with quadratic runtime. Production was never
   affected.
-- **The dev server no longer stalls on paths full of brackets.** To hide
-  compiled server routes like `[index].js`, `jeasx dev` checked each
-  requested path with a regular expression which took quadratic time on
-  paths like `/[[[[...`: a single request with a 16 KB path blocked the
-  server for about 100 ms. The check now takes linear time. This only
-  mattered if the dev server was reachable from other devices (`HOST`);
-  production was never affected.
 - **Paths too long for the file system get the 404 page in development.**
-  A path segment longer than 255 bytes, or a path longer than the file
-  system allows, made `jeasx dev` look for a route module the file system
-  can't name. The `ENAMETOOLONG` error was answered with status 500 and the
-  absolute path of the project. Such paths now fall through to `[404]`, as
-  in production.
+  They were answered with status 500 (`ENAMETOOLONG`) and the absolute path
+  of the project, instead of falling through to `[404]` like in production.
+
+### 📦 Dependency updates
+
+- `jsx-async-runtime@3.2.1`
 
 ## 2026-12-12 - Jeasx 3.2.0 released
 
