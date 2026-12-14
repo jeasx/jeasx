@@ -173,11 +173,13 @@ async function handler(request, reply) {
       }
     } catch (e) {
       // Only stat() reports a missing route module (development).
+      // A path too long for the file system can't name a module either.
       // ERR_MODULE_NOT_FOUND isn't ignored, as it is also thrown
       // for missing imports of an existing module.
       switch (/** @type {any} */ (e)?.code) {
         case "ENOENT":
         case "ENOTDIR":
+        case "ENAMETOOLONG":
           continue;
         default:
           // Module exists, but fails to load.

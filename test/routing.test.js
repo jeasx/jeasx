@@ -352,6 +352,19 @@ for (const mode of ["production", "development"]) {
       assert.equal(get("/..a").statusCode, 404);
     });
 
+    test("paths too long for the file system fall through to [404]", () => {
+      // Names longer than 255 bytes, and paths longer than PATH_MAX (4096 on Linux),
+      // can't name a route module, so they are answered like any other missing route.
+      for (const url of ["/" + "a".repeat(300), "/ab".repeat(1500)]) {
+        const response = get(url);
+        assert.deepEqual(
+          [response.statusCode, response.body],
+          [404, "root 404 /[404]"],
+          `${url.length} chars`,
+        );
+      }
+    });
+
     test("each request gets its own this context", () => {
       assert.deepEqual(
         getAll([{ url: "/counter" }, { url: "/counter" }]).map((r) => r.body),

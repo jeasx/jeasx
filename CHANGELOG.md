@@ -26,6 +26,12 @@
   server for about 100 ms. The check now takes linear time. This only
   mattered if the dev server was reachable from other devices (`HOST`);
   production was never affected.
+- **Paths too long for the file system get the 404 page in development.**
+  A path segment longer than 255 bytes, or a path longer than the file
+  system allows, made `jeasx dev` look for a route module the file system
+  can't name. The `ENAMETOOLONG` error was answered with status 500 and the
+  absolute path of the project. Such paths now fall through to `[404]`, as
+  in production.
 
 ## 2026-12-12 - Jeasx 3.2.0 released
 
