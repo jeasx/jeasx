@@ -11,6 +11,10 @@
   of this realm, and bytes from another realm that it returns are sent as
   bytes, too.
 
+## 2026-12-14 - Jeasx 3.2.2 released
+
+Published by mistake: 3.2.2 has the same code as 3.2.1. Use 3.2.3 instead.
+
 ## 2026-12-14 - Jeasx 3.2.1 released
 
 ### 🐛 Fixes
