@@ -2,6 +2,16 @@ import assert from "node:assert/strict";
 import { after, before, describe, test } from "node:test";
 import { cli, createProject, inject, removeProject } from "./support/helpers.js";
 
+// Sends a stream without returning the reply: the response is still pending when the route returns.
+const SEND_STREAM = `import { Readable } from "node:stream";
+  export default ({ reply }) => {
+    reply.type("text/plain").send(Readable.from((async function* () {
+      yield "a";
+      await new Promise((r) => setTimeout(r, 5));
+      yield "b";
+    })()));
+  };`;
+
 const FILES = {
   "jeasx.config.js": `export default {
     FASTIFY_SERVER_OPTIONS: () => ({ trustProxy: true }),
@@ -48,6 +58,7 @@ const FILES = {
   "src/response/[index].js": `export default () => new Response("resp", { status: 201, headers: { "content-type": "text/plain" } });`,
   "src/typed/[index].js": `export default ({ reply }) => { reply.type("text/plain"); return "typed"; };`,
   "src/sent/[index].js": `export default ({ reply }) => { reply.send("sent directly"); };`,
+  "src/sent-stream/[index].js": SEND_STREAM,
   "src/throws/[index].js": `export default () => { throw new Error("boom"); };`,
   "src/async/[index].js": `export default async () => { await new Promise((r) => setTimeout(r, 5)); return "async"; };`,
   "src/handler/[index].js": `export default function () {
@@ -446,6 +457,15 @@ for (const mode of ["production", "development"]) {
       assert.equal(asy.body, "async");
     });
 
+    test("a stream sent without returning the reply isn't answered by later routes", () => {
+      // The stream is still being sent when the route returns: the root [404] must not answer.
+      const response = get("/sent-stream");
+      assert.deepEqual(
+        [response.statusCode, response.body, response.headers["content-type"]],
+        [200, "ab", "text/plain"],
+      );
+    });
+
     test("other binary types are serialized by Fastify", () => {
       // Like in plain Fastify: only Uint8Array (and Buffer) are sent as bytes.
       for (const url of ["/arraybuffer", "/blob"]) {
@@ -524,6 +544,94 @@ describe("routing without any route", () => {
         // Response handlers receive undefined if no route answers.
         const [handled] = inject(dir, [{ url: "/handled/x" }], env);
         assert.deepEqual([handled.statusCode, handled.body], [404, "handled 404 undefined"]);
+      }
+    } finally {
+      removeProject(dir);
+    }
+  });
+});
+
+describe("replies sent without returning them", () => {
+  test("stop all further routes, even if async hooks or error handlers delay the response", () => {
+    const dir = createProject({
+      // While these wait, reply.send() has been called, but the response isn't finished.
+      "jeasx.config.js": `export default {
+        FASTIFY_SERVER: (fastify) => fastify
+          .addHook("onSend", async (_request, _reply, payload) => {
+            await new Promise((r) => setTimeout(r, 5));
+            return payload;
+          })
+          .setErrorHandler(async (error, _request, reply) => {
+            await new Promise((r) => setTimeout(r, 5));
+            reply.status(500).type("text/plain");
+            return "handled " + error.message;
+          }),
+      };`,
+      "src/sent/[index].js": `export default ({ reply }) => { reply.type("text/plain").send("sent"); };`,
+      "src/stream/[index].js": SEND_STREAM,
+      "src/error/[index].js": `export default ({ reply }) => { reply.send(new Error("failed")); };`,
+      "src/admin/[...guard].js": `export default ({ reply }) => { reply.code(401).send("denied"); };`,
+      // Routes which must never run for the requests above record that they did.
+      "src/admin/[index].js": `export default ({ request }) => {
+        (globalThis.ran ??= []).push(request.path);
+        return "admin";
+      };`,
+      "src/[...path].js": `export default ({ request }) => {
+        (globalThis.ran ??= []).push(request.path);
+        return "fallback";
+      };`,
+      "src/ran/[index].js": `export default () => (globalThis.ran ?? []).join(",") || "none";`,
+    });
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      for (const env of [{}, { NODE_ENV: "development" }]) {
+        const [sent, stream, error, admin, ran] = inject(
+          dir,
+          ["/sent", "/stream", "/error", "/admin", "/ran"].map((url) => ({ url })),
+          env,
+        );
+        assert.deepEqual(
+          [sent.statusCode, sent.body, sent.headers["content-type"]],
+          [200, "sent", "text/plain"],
+        );
+        assert.deepEqual(
+          [stream.statusCode, stream.body, stream.headers["content-type"]],
+          [200, "ab", "text/plain"],
+        );
+        // reply.send(error) goes to the error handler instead of the onSend hooks.
+        assert.deepEqual([error.statusCode, error.body], [500, "handled failed"]);
+        // A guard which denies access stops the protected route, too.
+        assert.deepEqual([admin.statusCode, admin.body], [401, "denied"]);
+        assert.equal(ran.body, "none");
+      }
+    } finally {
+      removeProject(dir);
+    }
+  });
+
+  test("a hook which sends and still calls done() keeps the routes from running", () => {
+    const dir = createProject({
+      // Fastify skips the route if the reply is sent once the hooks are done. Without
+      // async onSend hooks, reply.send() finishes right away, so the onSend hook of Jeasx
+      // must not delay it. (Fastify's docs say not to call done() after sending.)
+      "jeasx.config.js": `export default {
+        FASTIFY_SERVER: (fastify) => fastify.addHook("onRequest", (request, reply, done) => {
+          if (request.url === "/private") reply.code(401).send("denied");
+          done();
+        }),
+      };`,
+      "src/private/[index].js": `export default () => {
+        globalThis.ran = true;
+        return "private";
+      };`,
+      "src/ran/[index].js": `export default () => String(globalThis.ran ?? false);`,
+    });
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      for (const env of [{}, { NODE_ENV: "development" }]) {
+        const [denied, ran] = inject(dir, [{ url: "/private" }, { url: "/ran" }], env);
+        assert.deepEqual([denied.statusCode, denied.body], [401, "denied"]);
+        assert.equal(ran.body, "false");
       }
     } finally {
       removeProject(dir);

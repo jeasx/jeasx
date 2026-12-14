@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### 🐛 Fixes
+
+- **A reply sent without returning it stops all further routes.** After each
+  route, Jeasx checked `reply.sent`, which Fastify only sets once the
+  response is finished. If a route or guard called `reply.send()` without
+  returning `reply` while the response was still pending (a stream, an async
+  `onSend` hook such as compression, or an async error handler for
+  `reply.send(error)`), the next routes ran as well, e.g. `[...path]`,
+  `[404]` or the route behind a guard that denied access with
+  `reply.code(401).send()`. What the client got depended on timing: a file
+  download could come back as the 404 page (in production), be cut off
+  (large files in development) or look right (small files in development),
+  and Fastify could warn "Reply was already sent". Jeasx now marks the reply
+  as soon as `reply.send()` is called, in its own `onSend` and `onError`
+  hooks, which run before those from `jeasx.config.js`, and waits for the
+  response to finish. Routes which `return reply.send(...)` were never
+  affected.
+
 ## 2026-12-12 - Jeasx 3.2.0 released
 
 ### ✨ New in `jsx-async-runtime`

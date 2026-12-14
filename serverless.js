@@ -65,6 +65,8 @@ export default await FASTIFY_SERVER(
       }
       request.path = path;
     })
+    .addHook("onSend", markSendCalled)
+    .addHook("onError", markSendCalled)
     .all("*", async (request, reply) => {
       // Close the file stream once the response is finished or aborted,
       // otherwise its file handle leaks if nobody reads it. Waiting for the
@@ -85,6 +87,25 @@ export default await FASTIFY_SERVER(
       return payload;
     }),
 );
+
+// Marks replies once reply.send() was called.
+const SEND_CALLED = Symbol("send-called");
+
+/**
+ * Marks the reply once reply.send() is called: reply.sent stays false until the
+ * response is finished, e.g. while a stream or an async hook is pending.
+ * Registered as onSend and onError hook (for reply.send(error)) before any hook from
+ * userland, so Fastify runs it synchronously within reply.send(). Not async, as an
+ * async hook would delay every reply.send().
+ * @param {import("fastify").FastifyRequest} _request
+ * @param {import("fastify").FastifyReply} reply
+ * @param {unknown} _payloadOrError
+ * @param {() => void} done
+ */
+function markSendCalled(_request, reply, _payloadOrError, done) {
+  reply[SEND_CALLED] = true;
+  done();
+}
 
 // Used as marker for static file routes.
 const STATIC_FILE_ROUTE = Symbol("static-file-route");
@@ -177,7 +198,11 @@ async function handler(request, reply) {
             module.default;
     }
 
-    if (reply.sent) {
+    if (reply.sent || reply[SEND_CALLED]) {
+      // The route sent the reply itself, maybe without returning it. Wait until the
+      // response is finished, as Fastify would send the reply again if this handler
+      // returned while the response is still pending.
+      await reply;
       return;
     } else if (route.endsWith("/[404]")) {
       // Preserve existing status if a 404 page is requested directly
