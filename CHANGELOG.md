@@ -19,6 +19,13 @@
   hooks, which run before those from `jeasx.config.js`, and waits for the
   response to finish. Routes which `return reply.send(...)` were never
   affected.
+- **The dev server no longer stalls on paths full of brackets.** To hide
+  compiled server routes like `[index].js`, `jeasx dev` checked each
+  requested path with a regular expression which took quadratic time on
+  paths like `/[[[[...`: a single request with a 16 KB path blocked the
+  server for about 100 ms. The check now takes linear time. This only
+  mattered if the dev server was reachable from other devices (`HOST`);
+  production was never affected.
 
 ## 2026-12-12 - Jeasx 3.2.0 released
 

@@ -401,10 +401,7 @@ async function tryFile(request) {
   if (NODE_ENV_IS_DEVELOPMENT) {
     for (const directory of ["dist", "public"]) {
       // Don't expose compiled server routes and their other outputs (sourcemaps, CSS).
-      // Only the last segment counts, like in the production build.
-      // The suffix after "]." is not anchored, as some file systems ignore trailing
-      // dots and stream names (Windows: "[index].js.", "[index].js::$DATA").
-      if (directory === "dist" && /\[[^/]+\]\.[^/]*$/u.test(request.path)) {
+      if (directory === "dist" && isRouteOutput(request.path)) {
         continue;
       }
       try {
@@ -420,6 +417,22 @@ async function tryFile(request) {
   }
 
   return undefined;
+}
+
+/**
+ * Checks if the last segment of a path names an output of a server route,
+ * e.g. "[index].js", "[index].js.map" or "[index].css": a "[" followed by "]."
+ * with at least one character in between. Only the last segment counts, like
+ * in the production build. The suffix after "]." isn't checked, as some file
+ * systems ignore trailing dots and stream names (Windows: "[index].js.",
+ * "[index].js::$DATA"). Not a regular expression, which would take quadratic
+ * time on paths like "/[[[[...".
+ * @param {string} path
+ */
+function isRouteOutput(path) {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const open = name.indexOf("[");
+  return open !== -1 && name.lastIndexOf("].") > open + 1;
 }
 
 /**
