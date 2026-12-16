@@ -124,9 +124,9 @@ const FILES = {
     }
     export default ({ reply }) => <p>start <Late reply={reply} /></p>;`,
   "src/promises/[index].jsx": `const load = (value) => new Promise((r) => setTimeout(() => r(value), 5));
-    export default () => (
+    export default async () => (
       <div data-props={{ start: 5, label: "<x>" }}>
-        <img src={load("/a.png")} />
+        <img src={await load("/a.png")} />
         <p>{load("greeting")}</p>
       </div>
     );`,
@@ -172,7 +172,7 @@ for (const mode of ["production", "development"]) {
     test("renders attributes, void elements and booleans", () => {
       assert.equal(
         get("/attributes").body,
-        '<div id="x" class="a b" hidden data-n="1" style="color:red"><input disabled><br></div>',
+        '<div id="x" class="a b" hidden="" data-n="1" style="color:red"><input disabled=""/><br/></div>',
       );
     });
 
@@ -263,10 +263,10 @@ for (const mode of ["production", "development"]) {
       assert.equal(response.body, "<p>start <b>late</b></p>");
     });
 
-    test("promises as children and attributes, objects in data attributes", () => {
+    test("promises as children, awaited attributes, objects in data attributes", () => {
       assert.equal(
         get("/promises").body,
-        '<div data-props="{&quot;start&quot;:5,&quot;label&quot;:&quot;&lt;x&gt;&quot;}"><img src="/a.png"><p>greeting</p></div>',
+        '<div data-props="{&quot;start&quot;:5,&quot;label&quot;:&quot;&lt;x&gt;&quot;}"><img src="/a.png"/><p>greeting</p></div>',
       );
     });
 

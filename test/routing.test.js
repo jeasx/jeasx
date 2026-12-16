@@ -55,21 +55,6 @@ const FILES = {
   "src/webstream/[index].js": `export default () => new ReadableStream({
       start(c) { c.enqueue(new TextEncoder().encode("web")); c.close(); } });`,
   "src/bytes/[index].js": `export default () => new TextEncoder().encode("bytes");`,
-  // A view into a larger buffer, so a wrong offset or length shows.
-  "src/realm-bytes/[index].js": `import vm from "node:vm";
-    export default () => vm.runInNewContext("new Uint8Array([0, 114, 101, 97, 108, 109, 0]).subarray(1, 6)");`,
-  // Response handlers get such bytes as bytes of this realm, and may return them, too.
-  "src/realm-bytes/handled/[index].js": `import vm from "node:vm";
-    export default function () {
-      this.responseHandler = (payload) =>
-        payload instanceof Uint8Array ? "handled " + new TextDecoder().decode(payload) : "not bytes";
-      return vm.runInNewContext("new Uint8Array([104, 105])");
-    }`,
-  "src/realm-bytes/returned/[index].js": `import vm from "node:vm";
-    export default function () {
-      this.responseHandler = () => vm.runInNewContext("new Uint8Array([104, 105])");
-      return "replaced";
-    }`,
   "src/response/[index].js": `export default () => new Response("resp", { status: 201, headers: { "content-type": "text/plain" } });`,
   "src/typed/[index].js": `export default ({ reply }) => { reply.type("text/plain"); return "typed"; };`,
   "src/sent/[index].js": `export default ({ reply }) => { reply.send("sent directly"); };`,
@@ -491,26 +476,6 @@ for (const mode of ["production", "development"]) {
       assert.deepEqual(
         [response.statusCode, response.body, response.headers["content-type"]],
         [200, "ab", "text/plain"],
-      );
-    });
-
-    test("bytes from another realm are sent like other bytes", () => {
-      // They fail instanceof Uint8Array, in Jeasx and in Fastify, which would send them as JSON.
-      const [response, handled, returned] = getAll([
-        { url: "/realm-bytes" },
-        { url: "/realm-bytes/handled" },
-        { url: "/realm-bytes/returned" },
-      ]);
-      assert.deepEqual(
-        [response.body, response.headers["content-type"]],
-        ["realm", "text/html; charset=utf-8"],
-      );
-      // Response handlers get them as bytes of this realm.
-      assert.equal(handled.body, "handled hi");
-      // Bytes from another realm returned by a response handler are sent as bytes, too.
-      assert.deepEqual(
-        [returned.body, returned.headers["content-type"]],
-        ["hi", "text/html; charset=utf-8"],
       );
     });
 

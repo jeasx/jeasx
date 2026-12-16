@@ -5,7 +5,6 @@ import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
-import { types } from "node:util";
 import env from "./env.js";
 
 env();
@@ -374,26 +373,11 @@ function decodePath(url) {
  * @param {unknown} response
  */
 async function renderResponse(context, response) {
-  const payload = toLocalBytes(
-    isJsxNode(response) ? jsxToStream.call(context, response) : response,
-  );
+  const payload = isJsxNode(response) ? jsxToStream.call(context, response) : response;
   // Post-process the payload with an optional response handler
   const responseHandler = context["responseHandler"];
   return typeof responseHandler === "function"
-    ? toLocalBytes(await responseHandler.call(context, payload))
-    : payload;
-}
-
-/**
- * Bytes from another realm (e.g. a node:vm context) fail instanceof Uint8Array,
- * in Jeasx, in response handlers and in Fastify, which would send them as JSON.
- * A Buffer on the same memory makes them bytes of this realm, so they are sent
- * as bytes, like jsx-async-runtime renders them as text.
- * @param {unknown} payload
- */
-function toLocalBytes(payload) {
-  return types.isUint8Array(payload) && !(payload instanceof Uint8Array)
-    ? Buffer.from(payload.buffer, payload.byteOffset, payload.byteLength)
+    ? await responseHandler.call(context, payload)
     : payload;
 }
 

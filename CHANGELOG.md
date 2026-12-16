@@ -1,5 +1,93 @@
 # Changelog
 
+## 2026-12-16 - Jeasx 3.3.0 released
+
+🚀 Jeasx updates to `jsx-async-runtime@4`, which is about 60% smaller and
+renders about 30% faster. It drops rarely used features and renders HTML
+and XML the same way.
+
+Most projects only need to update snapshot tests for the new markup
+(`hidden=""`, `<br/>`). The other breaking changes matter only if you pass
+promises as attribute values, render bytes or Node.js streams, pass streams
+to `html()`, use `this.jsxXML`, render long sync generators or stream very
+large pages to slow clients.
+
+### 💥 Changes in Jeasx
+
+- **Bytes from another realm are no longer converted.** The fixes from
+  3.2.1 and 3.2.3 are removed, like in `jsx-async-runtime@4`. A `Uint8Array`
+  from e.g. a `node:vm` context that a route or `this.responseHandler`
+  returns is sent as JSON by Fastify again, and response handlers get it
+  unchanged. Bytes of this realm (`Uint8Array`, `Buffer`) are still sent as
+  bytes. **Migration:** convert them first, e.g. with
+  `Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)`.
+
+### 📦 Updates to `jsx-async-runtime@4.0.0`
+
+Jeasx depends on `jsx-async-runtime` for all rendering, so these changes
+affect every Jeasx project. See the
+[full changelog](https://github.com/jeasx/jsx-async-runtime/blob/main/CHANGELOG.md)
+for every detail.
+
+#### 💥 Breaking changes
+
+- **Same markup for HTML and XML.** `true` attributes render as
+  `hidden=""`, void tags without children are self-closed (`<br/>`), and
+  void tags with children keep them (`<link>https://example.com/</link>`
+  in a feed). Other tags are always closed, also when empty. `this.jsxXML`
+  (3.2.0) is ignored. `<pre>`, `<textarea>` and `<listing>` no longer get a
+  newline after the start tag (3.0.2): if the content starts with a
+  newline, add another, e.g. `<textarea>{"\n" + value}</textarea>`.
+- **Void tags in lowercase only.** A tag name like `"BR"` (e.g. a DOM's
+  `tagName`) renders as `<BR></BR>`. Convert it with `toLowerCase()`. Tags
+  written in JSX aren't affected.
+- **Promise attributes are no longer awaited.** `<img src={loadUrl()} />`
+  fails the render. Await in the component, with `Promise.all()` to keep
+  several loads parallel:
+  `const [src, alt] = await Promise.all([loadSrc(id), loadAlt(id)]);`.
+  Promises as children still work.
+- **Bytes are no longer rendered.** A `Uint8Array` or `Buffer` as a child
+  or stream chunk fails the render with a `TypeError` instead of rendering
+  as UTF-8 text. Decode first: `await response.text()`,
+  `response.body.pipeThrough(new TextDecoderStream())`,
+  `readFile(path, "utf8")` or `buffer.toString("utf8")`.
+- **`html()` accepts strings only.** A stream (3.2.0) renders nothing. Use
+  `html(await response.text())`. `html(null)` still renders nothing.
+- **Pass Node.js streams as web streams.** Stream children that a failed
+  render never got to are no longer cancelled, so pass Node.js streams as
+  `Readable.toWeb(stream)`: one that fails while nothing listens (e.g. a
+  missing file) crashes Node.
+- **Sync iterables are read up front.** Generators and other sync iterable
+  children are read in full before their first item renders, and an endless
+  one never ends. To stream long lists, e.g. from a database cursor, use an
+  `async function*`.
+- **Chunks are sent only when rendering waits.** A JSX response is flushed
+  when rendering waits for an async component, a promise or an async
+  iterable item, no longer every 16 KB, so a page without async work is sent
+  as one chunk. There is no backpressure anymore: markup a slow client hasn't
+  read is held in memory, up to the whole page.
+- **Promises are only guarded one level deep.** A promise that rejects
+  before rendering gets to it can still crash Node in nested objects (e.g.
+  `data={{ user: { profile: loadProfile() } }}`), deeply nested arrays,
+  `Set`s and `Map`s. Pass such promises as their own prop.
+- **Underscore exports removed.** Import `jsx`, `jsxs` and `Fragment`
+  instead of `_jsx`, `_jsxs` and `_Fragment`. Compiled JSX isn't affected.
+
+#### 🔄 Changes
+
+- **A closed connection no longer interrupts a pending wait.** When a client
+  goes away, rendering stops once the promise, async component or async
+  iterable item it waits for settles. Give slow calls a timeout, e.g.
+  `fetch(url, { signal: AbortSignal.timeout(5000) })`, so a stalled one
+  doesn't keep the render in memory.
+- **Nested values in object attributes follow `JSON.stringify`.** A nested
+  BigInt fails the render, and a nested promise renders as `{}`.
+
+### 📦 Dependency updates
+
+- `jsx-async-runtime@4.0.0`
+- `fastify@5.12.10`
+
 ## 2026-12-14 - Jeasx 3.2.3 released
 
 ### 🐛 Fixes
