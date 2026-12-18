@@ -8,9 +8,6 @@
 
 ### 🥟 Bun bundler improvements
 
-- **Folders starting with a dot are bundled.** Routes and browser entry
-  points in folders like `src/.well-known` were silently skipped. They are
-  now built to the same paths in `dist` as with esbuild.
 - **Faster rebuilds in `jeasx dev`.** A change now rebuilds only the
   targets (server or browser) that read the changed file, instead of both.
   CSS files pulled in by `@import` or `url()` count as inputs, too. Adding,
@@ -21,6 +18,9 @@
   `dist` and could still be served. Outputs that a target no longer writes
   are now deleted; files the other target still writes (e.g. shared assets)
   are kept.
+- **Folders starting with a dot are bundled.** Routes and browser entry
+  points in folders like `src/.well-known` were silently skipped. They are
+  now built to the same paths in `dist` as with esbuild.
 - **All build warnings are shown.** The warning
   `invalid @ rule encountered: '@view-transition'` is no longer hidden.
   The warning is already fixed in Bun's main branch, so it goes away with
