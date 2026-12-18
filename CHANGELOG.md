@@ -1,5 +1,28 @@
 # Changelog
 
+## UNRELEASED
+
+### ⚡ esbuild bundler improvements
+
+- **Faster startup in `jeasx dev`.** The first build no longer runs twice.
+
+### 🥟 Bun bundler improvements
+
+- **Faster rebuilds in `jeasx dev`.** A change now rebuilds only the
+  targets (server or browser) that read the changed file, instead of both.
+  CSS files pulled in by `@import` or `url()` count as inputs, too. Adding,
+  deleting or renaming a file still rebuilds both targets, so new routes and
+  entry points are picked up.
+- **No more stale files in `dist` while watching.** When a route or asset
+  was renamed or deleted during `jeasx dev`, its old output stayed in
+  `dist` and could still be served. Outputs that a target no longer writes
+  are now deleted; files the other target still writes (e.g. shared assets)
+  are kept.
+- **All build warnings are shown.** The warning
+  `invalid @ rule encountered: '@view-transition'` is no longer hidden.
+  The warning is already fixed in Bun's main branch, so it goes away with
+  the next Bun release.
+
 ## 2026-12-16 - Jeasx 3.3.0 released
 
 🚀 Jeasx updates to `jsx-async-runtime@4`, which is about 60% smaller and

@@ -44,10 +44,11 @@ console.info(styleText("cyan", `Bundling with esbuild v${esbuild.version}`));
 for (const options of [SERVER_OPTIONS, BROWSER_OPTIONS]) {
   if (NODE_ENV_IS_DEVELOPMENT) {
     const context = await esbuild.context(options);
-    // watch() doesn't wait for the first build, so the server would start with an empty "dist".
+    // watch() starts the first build, but doesn't wait for it, so the server would start with an
+    // empty "dist". rebuild() waits for this build instead of starting another one.
     // Build errors are already logged and fixed while watching, so don't stop on them.
-    await context.rebuild().catch(() => {});
     await context.watch();
+    await context.rebuild().catch(() => {});
   } else {
     await esbuild.build(options);
   }
