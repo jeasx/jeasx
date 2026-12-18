@@ -441,6 +441,26 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
     }
   });
 
+  test("reports errors of both builds, and those of shared files only once", () => {
+    const dir = createProject({
+      "src/[index].js": `import "./shared.js"; import "./server.js";`,
+      "src/index.js": `import "./shared.js"; import "./browser.js";`,
+      "src/shared.js": `export default (`,
+      "src/server.js": `export default (`,
+      "src/browser.js": `export default (`,
+    });
+    try {
+      const result = build(dir);
+      assert.equal(result.status, 1);
+      const output = result.stdout + result.stderr;
+      for (const file of ["shared.js", "server.js", "browser.js"]) {
+        assert.equal(output.split(`${file}:1:`).length - 1, 1, output);
+      }
+    } finally {
+      removeProject(dir);
+    }
+  });
+
   test("fails on build errors", () => {
     const dir = createProject({ "src/[index].js": `export default (` });
     try {

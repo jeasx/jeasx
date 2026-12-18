@@ -15,6 +15,7 @@ both.
 - Folders starting with a dot are bundled, e.g. `src/.well-known`.
 - `entrypoints` without `*` are treated as files, e.g. `src/[index].jsx`.
 - `naming` options are merged with the defaults.
+- Server and browser errors are reported together, without duplicates.
 - The `@view-transition` warning is shown until it's fixed in Bun.
 
 ### ⚡ esbuild bundler

@@ -66,12 +66,15 @@ const BROWSER_OPTIONS = {
 };
 
 /**
- * Runs the server and the browser build and logs the result.
+ * Runs the server and the browser build and logs their errors, warnings and the result.
  */
 async function buildAll() {
   const start = performance.now();
   const results = [await build(SERVER_OPTIONS), await build(BROWSER_OPTIONS)];
   const success = results.every((result) => result.success);
+  // Both builds report the same error if a file used by both is broken, so log it only once.
+  const logs = results.flatMap((result) => result.logs);
+  new Map(logs.map((log) => [Bun.inspect(log), log])).forEach((log) => console.warn(log));
   if (success && !NODE_ENV_IS_DEVELOPMENT) {
     listOutputs(results.flatMap(({ outputs }) => outputs));
   }
@@ -85,7 +88,7 @@ async function buildAll() {
 }
 
 /**
- * Runs a build and logs its errors and warnings.
+ * Runs a build for the files matching the entry points.
  * @param {import("bun").BuildConfig} options
  */
 async function build(options) {
@@ -94,7 +97,7 @@ async function build(options) {
   if (entrypoints.length === 0) {
     return { success: true, logs: [], outputs: [], metafile: { inputs: {} } };
   }
-  const result = await Bun.build({
+  return Bun.build({
     // Like esbuild without "outbase", so both bundlers write the same paths to "dist". Bun's own
     // default differs and may nest the output in "dist/src". jeasx.config.js takes precedence.
     root: lowestCommonAncestor(entrypoints.map(dirname)),
@@ -107,8 +110,6 @@ async function build(options) {
     // error, so the server still starts in development.
     return { success: false, logs: [error], outputs: [] };
   });
-  result.logs.forEach((log) => console.warn(log));
-  return result;
 }
 
 /**
