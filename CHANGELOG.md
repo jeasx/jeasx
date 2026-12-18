@@ -2,31 +2,24 @@
 
 ## UNRELEASED
 
-### 🥟 Bun bundler improvements
+🚀 Bun now bundles much more like esbuild, and `jeasx dev` runs smoother with
+both.
 
-- **`process.env.NODE_ENV` is no longer always `"production"`.** Like with
-  esbuild, server routes read it at runtime, and browser bundles contain
-  the actual mode. **Migration:** `jeasx start` doesn't set `NODE_ENV`, so
-  set it to `production` yourself if your server code checks for it, or
-  override it with `define` in `jeasx.config.js`.
-- **`jeasx dev` watches imported files outside of `src`**, except those in
-  `node_modules`.
-- **`jeasx dev` deletes stale files from `dist`**, e.g. after a route was
-  renamed or deleted. Before, they could still be served.
-- **No more endless rebuilds in `jeasx dev`** when a plugin generates files
-  in `src`. Files saved without changes are ignored.
-- **Folders starting with a dot are bundled**, e.g. `src/.well-known`.
-- **Custom `entrypoints` work like in esbuild.** Paths without `*`, e.g.
-  `src/[index].jsx`, are treated as files, and missing files fail the build.
-- **`naming` options are merged with the defaults.** Setting only `entry`
-  no longer changes the paths of assets.
-- **`jeasx dev` starts even if a plugin fails** in its `onEnd` callback.
-- **The `@view-transition` warning is no longer hidden.** It's already
-  fixed in Bun's main branch and goes away with the next Bun release.
+### 🥟 Bun bundler
 
-### ⚡ esbuild bundler improvements
+- **`process.env.NODE_ENV` is no longer always `"production"`.**
+  **Migration:** If your server code uses it, set it for `jeasx start` or via
+  `define` in `jeasx.config.js`.
+- `jeasx dev` watches imported files outside of `src`, deletes stale files
+  from `dist` and copes with plugins that fail or generate files in `src`.
+- Folders starting with a dot are bundled, e.g. `src/.well-known`.
+- `entrypoints` without `*` are treated as files, e.g. `src/[index].jsx`.
+- `naming` options are merged with the defaults.
+- The `@view-transition` warning is shown until it's fixed in Bun.
 
-- **Faster startup in `jeasx dev`.** The first build no longer runs twice.
+### ⚡ esbuild bundler
+
+- `jeasx dev` starts faster.
 
 ## 2026-12-16 - Jeasx 3.3.0 released
 
