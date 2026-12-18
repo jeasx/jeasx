@@ -102,12 +102,14 @@ export async function startDev(dir, runtime) {
       for (let i = 0; i < 80 && !condition(); i++) await sleep(50);
       assert.ok(condition(), `${condition}\n${output}`);
     },
-    /** Waits until nothing is logged anymore, so all rebuilds are done. */
+    /** Waits until nothing is logged anymore, so all rebuilds are done. Fails if they never end. */
     settle: async () => {
-      for (let last; last !== output; ) {
-        last = output;
+      for (let i = 0; i < 10; i++) {
+        const last = output;
         await sleep(300);
+        if (last === output) return;
       }
+      assert.fail(`still rebuilding:\n${output.slice(-1000)}`);
     },
     stop: async () => {
       child.kill("SIGTERM");

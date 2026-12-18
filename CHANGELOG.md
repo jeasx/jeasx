@@ -13,11 +13,13 @@
   `node_modules`.
 - **`jeasx dev` deletes stale files from `dist`**, e.g. after a route was
   renamed or deleted. Before, they could still be served.
+- **No more endless rebuilds in `jeasx dev`** when a plugin generates files
+  in `src`. Files saved without changes are ignored.
 - **Folders starting with a dot are bundled**, e.g. `src/.well-known`.
 - **Custom `entrypoints` work like in esbuild.** Paths without `*`, e.g.
   `src/[index].jsx`, are treated as files, and missing files fail the build.
-- **Faster rebuilds in `jeasx dev`.** Changing a file rebuilds only the
-  targets (server or browser) that read it.
+- **`naming` options are merged with the defaults.** Setting only `entry`
+  no longer changes the paths of assets.
 - **`jeasx dev` starts even if a plugin fails** in its `onEnd` callback.
 - **The `@view-transition` warning is no longer hidden.** It's already
   fixed in Bun's main branch and goes away with the next Bun release.
