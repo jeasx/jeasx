@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -16,6 +24,7 @@ import {
   readManifest,
   removeProject,
   ROOT,
+  startDev,
 } from "./support/helpers.js";
 
 describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () => {
@@ -82,6 +91,77 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
     }
   });
 
+  test("matches folders starting with a dot", () => {
+    const dir = createProject({
+      "src/.well-known/[test].js": `export default () => "well-known";`,
+      "src/.well-known/index.js": `console.log("browser");`,
+      "src/a/[b].js": `export default () => "b";`,
+      "src/a/index.js": `console.log("browser");`,
+    });
+    try {
+      const result = build(dir);
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      for (const file of ["[test].js", "index.js"]) {
+        assert.ok(existsSync(join(dir, "dist", ".well-known", file)), result.stdout);
+      }
+      assert.equal(inject(dir, [{ url: "/.well-known/test" }])[0].body, "well-known");
+    } finally {
+      removeProject(dir);
+    }
+  });
+
+  test("entry points without * are files, and missing ones fail the build", () => {
+    const config = (entrypoint) =>
+      `export default { BUN_SERVER_OPTIONS: () => ({ entrypoints: ["${entrypoint}"] }) };`;
+    const dir = createProject({
+      "jeasx.config.js": config("src/[index].js"),
+      "src/[index].js": `export default () => "route";`,
+      // Matches "[index]" as a glob.
+      "src/i.js": `export default () => "wrong";`,
+    });
+    try {
+      const result = build(dir);
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      assert.ok(existsSync(join(dir, "dist", "[index].js")), result.stdout);
+      assert.equal(existsSync(join(dir, "dist", "i.js")), false);
+
+      writeFileSync(join(dir, "jeasx.config.js"), config("src/missing.js"));
+      const failed = build(dir);
+      assert.equal(failed.status, 1, failed.stdout + failed.stderr);
+      assert.match(failed.stdout + failed.stderr, /src\/missing\.js/);
+    } finally {
+      removeProject(dir);
+    }
+  });
+
+  test("NODE_ENV is read at runtime on the server and replaced in browser bundles", async () => {
+    const dir = createProject({
+      "src/[index].jsx": `export default () => <p>{process.env.NODE_ENV}</p>;`,
+      "src/index.jsx": `console.log(process.env.NODE_ENV, <p />);`,
+    });
+    const read = (file) => readFileSync(join(dir, "dist", file), "utf8");
+    try {
+      const result = build(dir);
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      assert.match(read("index.js"), /console\.log\("production"/);
+      for (const env of ["production", "staging"]) {
+        assert.equal(inject(dir, [{ url: "/" }], { NODE_ENV: env })[0].body, `<p>${env}</p>`);
+      }
+
+      const dev = await startDev(dir, BUN);
+      try {
+        assert.match(read("index.js"), /console\.log\("development"/);
+        assert.match(read("[index].js"), /process\.env\.NODE_ENV/);
+        // Like with esbuild, the development JSX runtime isn't used.
+        assert.doesNotMatch(read("index.js") + read("[index].js"), /jsxDEV|jsx-dev-runtime/);
+      } finally {
+        await dev.stop();
+      }
+    } finally {
+      removeProject(dir);
+    }
+  });
+
   test("dev rebuilds once for a burst of changes and picks up new folders", async () => {
     const dir = createProject({ "src/[index].js": `export default () => "v0";` });
     const child = spawn(BUN, [join(ROOT, "cli.js"), "dev"], {
@@ -114,6 +194,111 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
     } finally {
       child.kill("SIGTERM");
       if (child.exitCode === null) await once(child, "exit");
+      removeProject(dir);
+    }
+  });
+
+  test("dev rebuilds only targets which read a changed file, also outside of src", async () => {
+    const dir = createProject({
+      "src/[index].js": `import value from "../lib/server.js"; export default () => value;`,
+      "src/index.js": `import value from "../lib/browser.js"; console.log(value);`,
+      "lib/server.js": `export default "server-1";`,
+      "lib/browser.js": `export default "browser-1";`,
+      "lib/unused.js": `export default "unused-1";`,
+    });
+    const change = (file, content) => writeFileSync(join(dir, file), content);
+    const built = (file, text) => readFileSync(join(dir, "dist", file), "utf8").includes(text);
+    let dev;
+    try {
+      dev = await startDev(dir, BUN);
+      const builds = () => dev.count(/Done in/g);
+      await dev.settle();
+      let before = builds();
+      const assertSingleBuild = () => {
+        // macOS reports writes to recently created files as "rename", which rebuilds all targets.
+        if (process.platform !== "darwin") assert.equal(builds(), before + 1, dev.output());
+        before = builds();
+      };
+
+      change("lib/server.js", `export default "server-2";`);
+      await dev.waitFor(() => built("[index].js", "server-2"));
+      await dev.settle();
+      assertSingleBuild();
+
+      change("lib/browser.js", `export default "browser-2";`);
+      await dev.waitFor(() => built("index.js", "browser-2"));
+      await dev.settle();
+      assertSingleBuild();
+
+      // Files which aren't imported don't trigger a build.
+      change("lib/unused.js", `export default "unused-2";`);
+      await dev.settle();
+      assert.equal(builds(), before, dev.output());
+
+      // Files are still watched after a failed build.
+      change("lib/server.js", `export default (`);
+      await dev.waitFor(() => dev.count(/Failed in/g) === 1);
+      change("lib/server.js", `export default "server-3";`);
+      await dev.waitFor(() => built("[index].js", "server-3"));
+    } finally {
+      await dev?.stop();
+      removeProject(dir);
+    }
+  });
+
+  test("dev deletes outputs which aren't written anymore", async () => {
+    const dir = createProject({
+      "src/[index].js": `import logo from "./logo.png"; export default () => logo;`,
+      "src/[old].js": `export default () => "old";`,
+      "src/index.js": `import logo from "./logo.png"; console.log(logo);`,
+      "src/logo.png": "png",
+    });
+    const outputs = () =>
+      readdirSync(join(dir, "dist"))
+        .map((file) => file.replace(/^logo-.+\.png$/, "logo.png"))
+        .filter((file) => !file.startsWith("."))
+        .sort();
+    let dev;
+    try {
+      dev = await startDev(dir, BUN);
+      assert.deepEqual(outputs(), ["[index].js", "[old].js", "index.js", "logo.png"]);
+
+      rmSync(join(dir, "src", "[old].js"));
+      await dev.waitFor(() => !outputs().includes("[old].js"));
+      await dev.settle();
+      assert.deepEqual(outputs(), ["[index].js", "index.js", "logo.png"]);
+
+      // The last browser entry is gone, but the server still uses the asset.
+      rmSync(join(dir, "src", "index.js"));
+      await dev.waitFor(() => !outputs().includes("index.js"));
+      await dev.settle();
+      assert.deepEqual(outputs(), ["[index].js", "logo.png"]);
+
+      rmSync(join(dir, "src", "[index].js"));
+      await dev.waitFor(() => outputs().length === 0);
+    } finally {
+      await dev?.stop();
+      removeProject(dir);
+    }
+  });
+
+  test("dev starts despite a plugin failing in onEnd", async () => {
+    const dir = createProject({
+      "jeasx.config.js": `export default {
+        BUN_BROWSER_OPTIONS: () => ({
+          plugins: [{ name: "fail", setup: (build) => build.onEnd(() => { throw new Error("onEnd failed"); }) }],
+        }),
+      };`,
+      "src/[index].js": `export default () => "x";`,
+      "src/index.js": `console.log("browser");`,
+    });
+    let dev;
+    try {
+      dev = await startDev(dir, BUN);
+      assert.match(dev.output(), /onEnd failed/);
+      assert.equal(dev.count(/Failed in/g), 1, dev.output());
+    } finally {
+      await dev?.stop();
       removeProject(dir);
     }
   });

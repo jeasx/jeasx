@@ -2,29 +2,29 @@
 
 ## UNRELEASED
 
+### 🥟 Bun bundler improvements
+
+- **`process.env.NODE_ENV` is no longer always `"production"`.** Like with
+  esbuild, server routes read it at runtime, and browser bundles contain
+  the actual mode. **Migration:** `jeasx start` doesn't set `NODE_ENV`, so
+  set it to `production` yourself if your server code checks for it, or
+  override it with `define` in `jeasx.config.js`.
+- **`jeasx dev` watches imported files outside of `src`**, except those in
+  `node_modules`.
+- **`jeasx dev` deletes stale files from `dist`**, e.g. after a route was
+  renamed or deleted. Before, they could still be served.
+- **Folders starting with a dot are bundled**, e.g. `src/.well-known`.
+- **Custom `entrypoints` work like in esbuild.** Paths without `*`, e.g.
+  `src/[index].jsx`, are treated as files, and missing files fail the build.
+- **Faster rebuilds in `jeasx dev`.** Changing a file rebuilds only the
+  targets (server or browser) that read it.
+- **`jeasx dev` starts even if a plugin fails** in its `onEnd` callback.
+- **The `@view-transition` warning is no longer hidden.** It's already
+  fixed in Bun's main branch and goes away with the next Bun release.
+
 ### ⚡ esbuild bundler improvements
 
 - **Faster startup in `jeasx dev`.** The first build no longer runs twice.
-
-### 🥟 Bun bundler improvements
-
-- **Faster rebuilds in `jeasx dev`.** A change now rebuilds only the
-  targets (server or browser) that read the changed file, instead of both.
-  CSS files pulled in by `@import` or `url()` count as inputs, too. Adding,
-  deleting or renaming a file still rebuilds both targets, so new routes and
-  entry points are picked up.
-- **No more stale files in `dist` while watching.** When a route or asset
-  was renamed or deleted during `jeasx dev`, its old output stayed in
-  `dist` and could still be served. Outputs that a target no longer writes
-  are now deleted; files the other target still writes (e.g. shared assets)
-  are kept.
-- **Folders starting with a dot are bundled.** Routes and browser entry
-  points in folders like `src/.well-known` were silently skipped. They are
-  now built to the same paths in `dist` as with esbuild.
-- **All build warnings are shown.** The warning
-  `invalid @ rule encountered: '@view-transition'` is no longer hidden.
-  The warning is already fixed in Bun's main branch, so it goes away with
-  the next Bun release.
 
 ## 2026-12-16 - Jeasx 3.3.0 released
 

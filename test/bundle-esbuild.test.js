@@ -14,6 +14,7 @@ import {
   readManifest,
   removeProject,
   ROOT,
+  startDev,
 } from "./support/helpers.js";
 
 // The jeasx cli bundles with esbuild on Node, so these tests always run with Node
@@ -196,6 +197,26 @@ describe("bundling with esbuild", () => {
     } finally {
       child.kill("SIGTERM");
       if (child.exitCode === null) await once(child, "exit");
+      removeProject(dir);
+    }
+  });
+
+  test("dev runs the first build only once", async () => {
+    const dir = createProject({
+      "jeasx.config.js": `export default {
+        ESBUILD_SERVER_OPTIONS: () => ({
+          plugins: [{ name: "log", setup: (build) => build.onStart(() => console.log("build started")) }],
+        }),
+      };`,
+      "src/[index].js": `export default () => "x";`,
+    });
+    let dev;
+    try {
+      dev = await startDev(dir, NODE);
+      await dev.settle();
+      assert.equal(dev.count(/build started/g), 1, dev.output());
+    } finally {
+      await dev?.stop();
       removeProject(dir);
     }
   });

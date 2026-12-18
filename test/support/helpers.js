@@ -1,6 +1,10 @@
-import { spawnSync } from "node:child_process";
+import assert from "node:assert/strict";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { dirname, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 /** Node, even when the tests run with Bun (e.g. for esbuild specific tests). */
@@ -72,6 +76,63 @@ export function cli(dir, args, { env, runtime = process.execPath } = {}) {
     env: cleanEnv(env),
     encoding: "utf8",
   });
+}
+
+/**
+ * Starts "jeasx dev" in the given project and waits until it serves, so files are watched, too.
+ * @param {string} dir
+ * @param {string} runtime
+ */
+export async function startDev(dir, runtime) {
+  const port = await freePort();
+  const child = spawn(runtime, [join(ROOT, "cli.js"), "dev"], {
+    cwd: dir,
+    env: cleanEnv({ PORT: String(port), HOST: "127.0.0.1" }),
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let output = "";
+  child.stdout.on("data", (d) => (output += d));
+  child.stderr.on("data", (d) => (output += d));
+  const dev = {
+    output: () => output,
+    /** Number of matches in the output, e.g. of finished builds. */
+    count: (regex) => [...output.matchAll(regex)].length,
+    /** Waits until the condition is met, and fails with the output otherwise. */
+    waitFor: async (condition) => {
+      for (let i = 0; i < 80 && !condition(); i++) await sleep(50);
+      assert.ok(condition(), `${condition}\n${output}`);
+    },
+    /** Waits until nothing is logged anymore, so all rebuilds are done. */
+    settle: async () => {
+      for (let last; last !== output; ) {
+        last = output;
+        await sleep(300);
+      }
+    },
+    stop: async () => {
+      child.kill("SIGTERM");
+      if (child.exitCode === null && child.signalCode === null) await once(child, "exit");
+    },
+  };
+  for (let i = 0; i < 80 && child.exitCode === null; i++) {
+    try {
+      await fetch(`http://127.0.0.1:${port}/`);
+      return dev;
+    } catch {
+      await sleep(50);
+    }
+  }
+  await dev.stop();
+  throw new Error(`"jeasx dev" didn't start:\n${output}`);
+}
+
+async function freePort() {
+  const server = createServer().listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address();
+  server.close();
+  await once(server, "close");
+  return port;
 }
 
 /**
