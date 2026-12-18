@@ -8,6 +8,9 @@
 
 ### 🥟 Bun bundler improvements
 
+- **Folders starting with a dot are bundled.** Routes and browser entry
+  points in folders like `src/.well-known` were silently skipped. They are
+  now built to the same paths in `dist` as with esbuild.
 - **Faster rebuilds in `jeasx dev`.** A change now rebuilds only the
   targets (server or browser) that read the changed file, instead of both.
   CSS files pulled in by `@import` or `url()` count as inputs, too. Adding,

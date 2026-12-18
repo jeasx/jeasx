@@ -61,9 +61,10 @@ async function build(changed) {
     }
     const start = performance.now();
     // Bun.build doesn't expand globs. Expand them on every build, so new files are picked up while watching.
+    // Like esbuild, also match folders starting with a dot, e.g. "src/.well-known".
     const entrypoints = (
       await Promise.all(
-        options.entrypoints.map((glob) => Array.fromAsync(new Bun.Glob(glob).scan())),
+        options.entrypoints.map((glob) => Array.fromAsync(new Bun.Glob(glob).scan({ dot: true }))),
       )
     ).flat();
     // Unlike esbuild, Bun.build fails without entry points (e.g. a project without "src/**/index.*").
