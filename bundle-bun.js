@@ -22,14 +22,14 @@ const COMMON_OPTIONS = {
   format: "esm",
   throw: false,
   minify: !NODE_ENV_IS_DEVELOPMENT,
+  development: NODE_ENV_IS_DEVELOPMENT,
 };
 
 const SERVER_CONFIG = await CONFIG.BUN_SERVER_OPTIONS?.();
 const BROWSER_CONFIG = await CONFIG.BUN_BROWSER_OPTIONS?.();
 
-// Bun.build always replaces "process.env.NODE_ENV" with "production", also in development. Like
-// esbuild, keep it on the server, so it's read at runtime, and replace it with the actual mode in
-// the browser. Unlike esbuild, "development" would also switch to the development JSX runtime.
+// "development" sets "process.env.NODE_ENV" and the JSX runtime. Like esbuild, keep the variable on
+// the server, so it's read at runtime, e.g. for "staging".
 // "naming" may also be a string, which can't be merged with the defaults.
 
 /** @type {import("bun").BuildConfig} */
@@ -40,7 +40,6 @@ const SERVER_OPTIONS = {
   packages: "external",
   ...SERVER_CONFIG,
   define: { "process.env.NODE_ENV": "process.env.NODE_ENV", ...SERVER_CONFIG?.define },
-  jsx: { development: false, ...SERVER_CONFIG?.jsx },
   naming:
     typeof SERVER_CONFIG?.naming === "string"
       ? SERVER_CONFIG.naming
@@ -54,11 +53,6 @@ const BROWSER_OPTIONS = {
   target: "browser",
   packages: "bundle",
   ...BROWSER_CONFIG,
-  define: {
-    "process.env.NODE_ENV": JSON.stringify(NODE_ENV_IS_DEVELOPMENT ? "development" : "production"),
-    ...BROWSER_CONFIG?.define,
-  },
-  jsx: { development: false, ...BROWSER_CONFIG?.jsx },
   naming:
     typeof BROWSER_CONFIG?.naming === "string"
       ? BROWSER_CONFIG.naming

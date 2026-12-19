@@ -10,8 +10,9 @@ both.
 - **`process.env.NODE_ENV` is no longer always `"production"`.**
   **Migration:** If your server code uses it, set it for `jeasx start` or via
   `define` in `jeasx.config.js`.
-- `jeasx dev` watches imported files outside of `src`, deletes stale files
-  from `dist` and copes with plugins that fail or generate files in `src`.
+- `jeasx dev` uses the development JSX runtime, watches imported files outside
+  of `src`, deletes stale files from `dist` and copes with plugins that fail
+  or generate files in `src`.
 - Folders starting with a dot are bundled, e.g. `src/.well-known`.
 - `entrypoints` without `*` are treated as files, e.g. `src/[index].jsx`.
 - `naming` options are merged with the defaults.

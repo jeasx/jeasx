@@ -160,7 +160,7 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
     }
   });
 
-  test("NODE_ENV is read at runtime on the server and replaced in browser bundles", async () => {
+  test("NODE_ENV is kept on the server, replaced in the browser and selects the JSX runtime", async () => {
     const dir = createProject({
       "src/[index].jsx": `export default () => <p>{process.env.NODE_ENV}</p>;`,
       "src/index.jsx": `console.log(process.env.NODE_ENV, <p />);`,
@@ -170,6 +170,7 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
       const result = build(dir);
       assert.equal(result.status, 0, result.stdout + result.stderr);
       assert.match(read("index.js"), /console\.log\("production"/);
+      assert.match(read("[index].js"), /jsx-async-runtime\/jsx-runtime/);
       for (const env of ["production", "staging"]) {
         assert.equal(inject(dir, [{ url: "/" }], { NODE_ENV: env })[0].body, `<p>${env}</p>`);
       }
@@ -178,8 +179,12 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
       try {
         assert.match(read("index.js"), /console\.log\("development"/);
         assert.match(read("[index].js"), /process\.env\.NODE_ENV/);
-        // Like with esbuild, the development JSX runtime isn't used.
-        assert.doesNotMatch(read("index.js") + read("[index].js"), /jsxDEV|jsx-dev-runtime/);
+        assert.match(read("index.js"), /jsxDEV\(/);
+        assert.match(read("[index].js"), /jsx-async-runtime\/jsx-dev-runtime/);
+        assert.equal(
+          inject(dir, [{ url: "/" }], { NODE_ENV: "development" })[0].body,
+          "<p>development</p>",
+        );
       } finally {
         await dev.stop();
       }
