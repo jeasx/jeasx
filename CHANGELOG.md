@@ -14,6 +14,10 @@ I highly recommend setting up `Bun` as the bundler for your projects, at least a
 
 **Bun 1.5.0 or later is required.**
 
+**Migration:** update Bun to 1.5.0 or later. If you read
+`process.env.NODE_ENV` at runtime on the server, add the `define` shown
+below.
+
 - `process.env.NODE_ENV` is `"development"` in `jeasx dev`, and still
   `"production"` in `jeasx build`. To read it at runtime on the server, e.g.
   for `staging`, keep it via `define` in `jeasx.config.js`:
