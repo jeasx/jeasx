@@ -41,6 +41,12 @@ below.
 
 - `jeasx dev` starts faster.
 
+### 🧹 TypeScript config
+
+- `jeasx/tsconfig.json` no longer sets `esModuleInterop` and
+  `allowSyntheticDefaultImports`, as both are enabled by default since
+  TypeScript 6. Default imports keep working as before.
+
 ## 2026-12-16 - Jeasx 3.3.0 released
 
 🚀 Jeasx updates to `jsx-async-runtime@4`, which is about 60% smaller and

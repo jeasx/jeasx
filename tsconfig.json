@@ -11,8 +11,6 @@
     "checkJs": true,
     "jsx": "react-jsx",
     "jsxImportSource": "jsx-async-runtime",
-    "allowSyntheticDefaultImports": true,
-    "esModuleInterop": true,
     "isolatedModules": true,
     "resolveJsonModule": true
   },
