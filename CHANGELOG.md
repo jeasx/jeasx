@@ -27,7 +27,6 @@ both.
 - Folders starting with a dot are bundled, e.g. `src/.well-known`.
 - `entrypoints` without `*` are treated as files, e.g. `src/[index].jsx`.
 - Server and browser errors are reported together, without duplicates.
-- The `@view-transition` warning is no longer hidden. Bun 1.5.0 fixes it.
 
 ### ⚡ esbuild bundler
 
