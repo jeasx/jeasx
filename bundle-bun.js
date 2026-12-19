@@ -25,25 +25,13 @@ const COMMON_OPTIONS = {
   development: NODE_ENV_IS_DEVELOPMENT,
 };
 
-const SERVER_CONFIG = await CONFIG.BUN_SERVER_OPTIONS?.();
-const BROWSER_CONFIG = await CONFIG.BUN_BROWSER_OPTIONS?.();
-
-// "development" sets "process.env.NODE_ENV" and the JSX runtime. Like esbuild, keep the variable on
-// the server, so it's read at runtime, e.g. for "staging".
-// "naming" may also be a string, which can't be merged with the defaults.
-
 /** @type {import("bun").BuildConfig} */
 const SERVER_OPTIONS = {
   ...COMMON_OPTIONS,
   entrypoints: ["src/**/[[]*[]].*"],
   target: "node",
   packages: "external",
-  ...SERVER_CONFIG,
-  define: { "process.env.NODE_ENV": "process.env.NODE_ENV", ...SERVER_CONFIG?.define },
-  naming:
-    typeof SERVER_CONFIG?.naming === "string"
-      ? SERVER_CONFIG.naming
-      : { ...COMMON_OPTIONS.naming, ...SERVER_CONFIG?.naming },
+  ...(await CONFIG.BUN_SERVER_OPTIONS?.()),
 };
 
 /** @type {import("bun").BuildConfig} */
@@ -52,11 +40,7 @@ const BROWSER_OPTIONS = {
   entrypoints: ["src/**/index.*"],
   target: "browser",
   packages: "bundle",
-  ...BROWSER_CONFIG,
-  naming:
-    typeof BROWSER_CONFIG?.naming === "string"
-      ? BROWSER_CONFIG.naming
-      : { ...COMMON_OPTIONS.naming, ...BROWSER_CONFIG?.naming },
+  ...(await CONFIG.BUN_BROWSER_OPTIONS?.()),
 };
 
 /**

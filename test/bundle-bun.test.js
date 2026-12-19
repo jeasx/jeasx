@@ -134,9 +134,7 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
     }
   });
 
-  test("naming is merged with the defaults, or used as it is if it's a string", () => {
-    const config = (naming) =>
-      `export default { BUN_BROWSER_OPTIONS: () => ({ naming: ${JSON.stringify(naming)} }) };`;
+  test("assets keep their folder by default, naming replaces the defaults", () => {
     const dir = createProject({
       "src/index.js": `import logo from "./img/logo.png"; console.log(logo);`,
       "src/img/logo.png": "png",
@@ -147,47 +145,71 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
         .filter((file) => /^[^.].*\.(js|png)$/.test(file))
         .sort();
     try {
-      // Assets keep their folder and hash.
-      writeFileSync(join(dir, "jeasx.config.js"), config({ entry: "[dir]/[name].min.[ext]" }));
       assert.equal(build(dir).status, 0);
-      assert.deepEqual(outputs(), ["img/logo-HASH.png", "index.min.js"]);
+      assert.deepEqual(outputs(), ["img/logo-HASH.png", "index.js"]);
 
-      writeFileSync(join(dir, "jeasx.config.js"), config("assets/[name]-[hash].[ext]"));
+      writeFileSync(
+        join(dir, "jeasx.config.js"),
+        `export default {
+          BUN_BROWSER_OPTIONS: () => ({
+            naming: { entry: "[dir]/[name].min.[ext]", asset: "assets/[name].[ext]" },
+          }),
+        };`,
+      );
       assert.equal(build(dir).status, 0);
-      assert.ok(outputs().includes("assets/index-HASH.js"), outputs().join());
+      assert.deepEqual(outputs(), ["assets/logo.png", "index.min.js"]);
     } finally {
       removeProject(dir);
     }
   });
 
-  test("NODE_ENV is kept on the server, replaced in the browser and selects the JSX runtime", async () => {
+  test("NODE_ENV and the JSX runtime match the mode", async () => {
     const dir = createProject({
       "src/[index].jsx": `export default () => <p>{process.env.NODE_ENV}</p>;`,
       "src/index.jsx": `console.log(process.env.NODE_ENV, <p />);`,
     });
     const read = (file) => readFileSync(join(dir, "dist", file), "utf8");
+    const render = (env) => inject(dir, [{ url: "/" }], env)[0].body;
     try {
       const result = build(dir);
       assert.equal(result.status, 0, result.stdout + result.stderr);
       assert.match(read("index.js"), /console\.log\("production"/);
       assert.match(read("[index].js"), /jsx-async-runtime\/jsx-runtime/);
-      for (const env of ["production", "staging"]) {
-        assert.equal(inject(dir, [{ url: "/" }], { NODE_ENV: env })[0].body, `<p>${env}</p>`);
-      }
+      // Replaced by the build, so it doesn't depend on the environment.
+      assert.equal(render({}), "<p>production</p>");
 
       const dev = await startDev(dir, BUN);
       try {
         assert.match(read("index.js"), /console\.log\("development"/);
-        assert.match(read("[index].js"), /process\.env\.NODE_ENV/);
         assert.match(read("index.js"), /jsxDEV\(/);
         assert.match(read("[index].js"), /jsx-async-runtime\/jsx-dev-runtime/);
-        assert.equal(
-          inject(dir, [{ url: "/" }], { NODE_ENV: "development" })[0].body,
-          "<p>development</p>",
-        );
+        assert.equal(render({ NODE_ENV: "development" }), "<p>development</p>");
       } finally {
         await dev.stop();
       }
+    } finally {
+      removeProject(dir);
+    }
+  });
+
+  test("NODE_ENV is read at runtime on the server if it's kept via define", () => {
+    const dir = createProject({
+      // The example of the changelog.
+      "jeasx.config.js": `export default {
+        BUN_SERVER_OPTIONS: () => ({
+          define: { "process.env.NODE_ENV": "process.env.NODE_ENV" },
+        }),
+      };`,
+      "src/[index].js": `export default () => String(process.env.NODE_ENV);`,
+      "src/index.js": `console.log(process.env.NODE_ENV);`,
+    });
+    try {
+      const result = build(dir);
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      for (const env of ["production", "staging"]) {
+        assert.equal(inject(dir, [{ url: "/" }], { NODE_ENV: env })[0].body, env);
+      }
+      assert.match(readFileSync(join(dir, "dist", "index.js"), "utf8"), /"production"/);
     } finally {
       removeProject(dir);
     }
