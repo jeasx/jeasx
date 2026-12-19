@@ -7,6 +7,8 @@ both.
 
 ### 🥟 Bun bundler
 
+**Bun 1.5.0 or later is highly recommended.**
+
 - `process.env.NODE_ENV` is `"development"` in `jeasx dev`, and still
   `"production"` in `jeasx build`. To read it at runtime on the server, e.g.
   for `staging`, keep it via `define` in `jeasx.config.js`:
@@ -25,7 +27,7 @@ both.
 - Folders starting with a dot are bundled, e.g. `src/.well-known`.
 - `entrypoints` without `*` are treated as files, e.g. `src/[index].jsx`.
 - Server and browser errors are reported together, without duplicates.
-- The `@view-transition` warning is shown until it's fixed in Bun.
+- The `@view-transition` warning is no longer hidden. Bun 1.5.0 fixes it.
 
 ### ⚡ esbuild bundler
 
