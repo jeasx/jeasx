@@ -92,9 +92,19 @@ export const SCENARIOS = [
   { name: "string route", request: { url: "/health" }, status: 200, weight: 1 },
   { name: "jsx small page", request: { url: "/?q=1" }, status: 200, weight: 4 },
   { name: "jsx large page", request: { url: "/products" }, status: 200, weight: 2 },
-  { name: "nested guard + path", request: { url: "/blog/2026/12/hello-world" }, status: 200, weight: 3 },
+  {
+    name: "nested guard + path",
+    request: { url: "/blog/2026/12/hello-world" },
+    status: 200,
+    weight: 3,
+  },
   { name: "json api", request: { url: "/api/products" }, status: 200, weight: 2 },
   { name: "static file", request: { url: "/css/index.css" }, status: 200, weight: 3 },
   { name: "not found", request: { url: "/does/not/exist/at/all" }, status: 404, weight: 1 },
-  { name: "encoded path", request: { url: "/blog/caf%C3%A9//na%C3%AFve?x=%20" }, status: 200, weight: 1 },
+  {
+    name: "encoded path",
+    request: { url: "/blog/caf%C3%A9//na%C3%AFve?x=%20" },
+    status: 200,
+    weight: 1,
+  },
 ];

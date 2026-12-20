@@ -22,7 +22,9 @@ async function measure(next, ms) {
       // with setImmediate (e.g. closing injected responses) piles up until out of memory.
       await new Promise(setImmediate);
       if (response.statusCode !== request.status) {
-        throw new Error(`${request.request.url}: expected ${request.status}, got ${response.statusCode}`);
+        throw new Error(
+          `${request.request.url}: expected ${request.status}, got ${response.statusCode}`,
+        );
       }
     }
   }
@@ -41,7 +43,10 @@ async function measure(next, ms) {
 
 const MIXED = SCENARIOS.flatMap((s) => Array(s.weight).fill(s));
 let i = 0;
-const runs = [...SCENARIOS.map((s) => [s.name, () => s]), ["mixed", () => MIXED[i++ % MIXED.length]]];
+const runs = [
+  ...SCENARIOS.map((s) => [s.name, () => s]),
+  ["mixed", () => MIXED[i++ % MIXED.length]],
+];
 
 const results = {};
 for (const [name, next] of runs) {
