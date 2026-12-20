@@ -222,7 +222,11 @@ function hashFile(file) {
 console.info(styleText("cyan", `Bundling with Bun v${Bun.version}`));
 
 if (NODE_ENV_IS_DEVELOPMENT) {
+  // Stop watching when the parent process (cli.js) is gone, even if it was killed.
+  process.once("disconnect", () => process.exit());
   await buildAndWatch();
+  // Tell the parent process that the first build is done, so it can start the server.
+  process.send?.("ready");
 } else if (!(await buildAll()).success) {
   process.exit(1);
 }

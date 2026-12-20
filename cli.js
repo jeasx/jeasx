@@ -1,30 +1,26 @@
 #!/usr/bin/env node
+import { spawn } from "node:child_process";
 import { mkdir, rm } from "node:fs/promises";
-
-const SCRIPTS = {
-  START: "./start.js",
-  BUNDLE: process.isBun ? "./bundle-bun.js" : "./bundle-esbuild.js",
-  BUILD_MANIFEST: "./build-manifest.js",
-};
+import { fileURLToPath } from "node:url";
 
 switch (process.argv[2]) {
   case "start":
-    await import(SCRIPTS.START);
+    await start();
     break;
 
   case "build":
     await clean();
     await createDirectories();
-    await import(SCRIPTS.BUNDLE);
-    await import(SCRIPTS.BUILD_MANIFEST);
+    await bundle();
+    await buildManifest();
     break;
 
   case "dev":
     process.env.NODE_ENV = "development";
     await clean();
     await createDirectories();
-    await import(SCRIPTS.BUNDLE);
-    await import(SCRIPTS.START);
+    await bundle();
+    await start();
     break;
 
   case "clean":
@@ -36,10 +32,77 @@ switch (process.argv[2]) {
     process.exit(1);
 }
 
+async function start() {
+  await import("./start.js");
+}
+
 async function clean() {
   await rm("dist", { recursive: true, force: true, maxRetries: 3 });
 }
 
 async function createDirectories() {
   await Promise.all([mkdir("src", { recursive: true }), mkdir("dist", { recursive: true })]);
+}
+
+async function buildManifest() {
+  await import("./build-manifest.js");
+}
+
+async function bundle() {
+  if (process.isBun) {
+    await import("./bundle-bun.js");
+  } else if (process.env.JEASX_BUNDLER === "bun") {
+    await spawnBunBundler();
+  } else {
+    await import("./bundle-esbuild.js");
+  }
+}
+
+/**
+ * Bun.build isn't available in Node, so run the bundler with Bun in a child process.
+ * Resolves after the first build and exits if it fails. In development, the bundler
+ * sends a message after the first build and keeps watching, otherwise it just exits.
+ */
+function spawnBunBundler() {
+  const script = fileURLToPath(import.meta.resolve("./bundle-bun.js"));
+  // Only env.js loads .env files, as Bun would use other rules, e.g. ".env.development" for builds.
+  const child = spawn(findBun(), ["--no-env-file", script], {
+    stdio: ["inherit", "inherit", "inherit", "ipc"],
+  });
+
+  return new Promise((resolve) => {
+    let isWatching = false;
+
+    child.once("message", () => {
+      isWatching = true;
+      resolve();
+    });
+
+    child.once("error", (error) => {
+      console.error(
+        error.code === "ENOENT" ? "Bun not found. Install it with: npm install bun" : error,
+      );
+      process.exit(1);
+    });
+
+    child.once("exit", (code, signal) => {
+      if (!isWatching) {
+        return code === 0 ? resolve() : process.exit(code ?? 1);
+      }
+      // The server keeps running without the bundler, so tell that changes aren't built anymore.
+      // Ctrl+C and SIGTERM may stop both processes at once, which is no error.
+      if (signal !== "SIGINT" && signal !== "SIGTERM") {
+        console.error(`Bundler stopped (${signal ?? code}). Restart to build changes again.`);
+      }
+    });
+  });
+}
+
+function findBun() {
+  try {
+    // The binary is named "bun.exe" on all platforms.
+    return fileURLToPath(import.meta.resolve("bun/bin/bun.exe"));
+  } catch {
+    return "bun";
+  }
 }

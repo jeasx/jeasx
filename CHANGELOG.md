@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Bun bundler
+
+- The CLI can now run the Bun bundler in a child process when Node.js is
+  used as the runtime, by setting `JEASX_BUNDLER=bun`. This is necessary
+  because `Bun.build` isn't available in Node.js. The CLI waits for the
+  first build before continuing, reports a missing Bun installation, and
+  notices if the bundler stops unexpectedly.
+- The Bun bundler in watch mode now stops when the CLI process is gone,
+  even if it was killed, and notifies the CLI after the first build so
+  that the server can start.
+
 ## 2026-12-20 - Jeasx 3.4.0 released
 
 Development of `esbuild` appears to have stalled, so Jeasx increasingly needs an alternative bundler for the future. There has been no new `esbuild` release for four months and no commits to the repository. The maintainer isn't responding to issues, and even security-related ones remain unanswered. This very likely means that esbuild's days are numbered, which is very sad, because it is a great tool.
