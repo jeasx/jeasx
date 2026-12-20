@@ -82,18 +82,20 @@ export function cli(dir, args, { env, runtime = process.execPath } = {}) {
  * Starts "jeasx dev" in the given project and waits until it serves, so files are watched, too.
  * @param {string} dir
  * @param {string} runtime
+ * @param {Record<string, string>} [env] additional environment variables
  */
-export async function startDev(dir, runtime) {
+export async function startDev(dir, runtime, env = {}) {
   const port = await freePort();
   const child = spawn(runtime, [join(ROOT, "cli.js"), "dev"], {
     cwd: dir,
-    env: cleanEnv({ PORT: String(port), HOST: "127.0.0.1" }),
+    env: cleanEnv({ PORT: String(port), HOST: "127.0.0.1", ...env }),
     stdio: ["ignore", "pipe", "pipe"],
   });
   let output = "";
   child.stdout.on("data", (d) => (output += d));
   child.stderr.on("data", (d) => (output += d));
   const dev = {
+    child,
     output: () => output,
     /** Number of matches in the output, e.g. of finished builds. */
     count: (regex) => [...output.matchAll(regex)].length,

@@ -498,4 +498,85 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
       removeProject(dir);
     }
   });
+
+  test("build runs the Bun bundler in a child process if JEASX_BUNDLER=bun", () => {
+    const dir = createProject({
+      "src/[index].js": `export default () => "x";`,
+      "src/index.js": `console.log("browser");`,
+    });
+    try {
+      // Force Node, so the CLI has to spawn the Bun bundler as a child process.
+      const result = cli(dir, ["build"], { runtime: NODE, env: { JEASX_BUNDLER: "bun" } });
+      assert.equal(result.status, 0, result.stdout + result.stderr);
+      assert.match(result.stdout, /Bundling with Bun v/);
+      assert.ok(existsSync(join(dir, "dist", "[index].js")));
+      assert.ok(existsSync(join(dir, "dist", "index.js")));
+    } finally {
+      removeProject(dir);
+    }
+  });
+
+  test("build fails if the child bundler fails", () => {
+    const dir = createProject({ "src/[index].js": `export default (` });
+    try {
+      const result = cli(dir, ["build"], { runtime: NODE, env: { JEASX_BUNDLER: "bun" } });
+      assert.equal(result.status, 1, result.stdout + result.stderr);
+    } finally {
+      removeProject(dir);
+    }
+  });
+
+  test("dev starts the server after the first build and stops the bundler when the CLI is killed", async () => {
+    const dir = createProject({ "src/[index].js": `export default () => "x";` });
+    let dev;
+    try {
+      dev = await startDev(dir, NODE, { JEASX_BUNDLER: "bun" });
+      assert.match(dev.output(), /Bundling with Bun v/);
+      assert.ok(existsSync(join(dir, "dist", "[index].js")));
+      // A killed CLI can't close the IPC channel gracefully; the bundler must notice
+      // that its parent is gone and stop watching. Its stdio is inherited from the CLI,
+      // so the pipes reach EOF only when the bundler exits, too.
+      dev.child.kill("SIGKILL");
+      await once(dev.child, "exit");
+      if (!dev.child.stdout.closed) {
+        await Promise.race([
+          once(dev.child.stdout, "close"),
+          sleep(5000).then(() => assert.fail(`bundler still running:\n${dev.output()}`)),
+        ]);
+      }
+    } finally {
+      await dev?.stop();
+      removeProject(dir);
+    }
+  });
+
+  test("watch mode notifies the parent after the first build and exits on disconnect", async () => {
+    const dir = createProject({ "src/[index].js": `export default () => "x";` });
+    const child = spawn(BUN, ["--no-env-file", join(ROOT, "bundle-bun.js")], {
+      cwd: dir,
+      env: cleanEnv({ NODE_ENV: "development" }),
+      stdio: ["ignore", "pipe", "pipe", "ipc"],
+    });
+    let output = "";
+    child.stdout.on("data", (d) => (output += d));
+    child.stderr.on("data", (d) => (output += d));
+    try {
+      const [message] = await Promise.race([
+        once(child, "message"),
+        once(child, "exit").then(([code]) =>
+          assert.fail(`bundler exited before notifying the parent (${code}):\n${output}`),
+        ),
+        sleep(10000).then(() => assert.fail(`no "ready" message:\n${output}`)),
+      ]);
+      assert.equal(message, "ready");
+      child.disconnect();
+      await Promise.race([
+        once(child, "exit"),
+        sleep(5000).then(() => assert.fail(`bundler didn't exit after disconnect:\n${output}`)),
+      ]);
+    } finally {
+      child.kill("SIGKILL");
+      removeProject(dir);
+    }
+  });
 });

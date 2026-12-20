@@ -88,6 +88,27 @@ describe("cli", () => {
     }
   });
 
+  test("build with JEASX_BUNDLER=bun reports a missing Bun installation", () => {
+    const dir = createProject({});
+    try {
+      // Force the Node runtime with an absolute path: with Bun, the CLI bundles
+      // in-process and ignores JEASX_BUNDLER. The path must be absolute, as PATH
+      // is emptied for the child below.
+      const runtime = process.versions.bun
+        ? spawnSync("node", ["-p", "process.execPath"], { encoding: "utf8" }).stdout.trim()
+        : process.execPath;
+      // An empty PATH directory hides the "bun" binary. There is no "bun" package in
+      // node_modules, so the CLI can't resolve a bundled binary either.
+      const path = join(dir, "path");
+      mkdirSync(path);
+      const result = cli(dir, ["build"], { runtime, env: { JEASX_BUNDLER: "bun", PATH: path } });
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /Bun not found\. Install it with: npm install bun/);
+    } finally {
+      removeProject(dir);
+    }
+  });
+
   test("manifest skips route outputs and itself", async () => {
     const dir = createProject({});
     try {
