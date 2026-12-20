@@ -23,9 +23,9 @@ serve with either runtime. Only `jeasx dev` can't combine `esbuild` with Bun:
 
 | Bundler   | Runtime | Development                     | Build and start                                     |
 | --------- | ------- | ------------------------------- | --------------------------------------------------- |
-| `esbuild` | Node.js | `npm run dev`                   | `npm run build`, then `npm start`                   |
-| Bun       | Node.js | `JEASX_BUNDLER=bun npm run dev` | `JEASX_BUNDLER=bun npm run build`, then `npm start` |
 | Bun       | Bun     | `bun --bun run dev`             | `bun --bun run build`, then `bun --bun run start`   |
+| Bun       | Node.js | `JEASX_BUNDLER=bun npm run dev` | `JEASX_BUNDLER=bun npm run build`, then `npm start` |
+| `esbuild` | Node.js | `npm run dev`                   | `npm run build`, then `npm start`                   |
 | `esbuild` | Bun     | not available                   | `npm run build`, then `bun --bun run start`         |
 
 Without `--bun`, `bun run` starts Jeasx on Node.js. You can omit the flag if
