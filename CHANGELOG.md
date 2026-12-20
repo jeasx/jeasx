@@ -1,6 +1,6 @@
 # Changelog
 
-## UNRELEASED
+## 2026-12-20 - Jeasx 3.4.0 released
 
 Development of `esbuild` appears to have stalled, so Jeasx increasingly needs an alternative bundler for the future. There has been no new `esbuild` release for four months and no commits to the repository. The maintainer isn't responding to issues, and even security-related ones remain unanswered. This very likely means that esbuild's days are numbered, which is very sad, because it is a great tool.
 
@@ -12,13 +12,9 @@ I highly recommend [setting up Bun](https://www.jeasx.dev/quickstart#bun) as the
 
 ### 🥟 Bun bundler
 
-**Bun 1.5.0 or later is required.**
+**Bun 1.5.0 or later is recommended.**
 
-**Migration:** update Bun to 1.5.0 or later. If you read
-`process.env.NODE_ENV` at runtime on the server, add the `define` shown
-below.
-
-- `process.env.NODE_ENV` is `"development"` in `jeasx dev`, and still
+- `process.env.NODE_ENV` is `"development"` in `jeasx dev`, and
   `"production"` in `jeasx build`. To read it at runtime on the server, e.g.
   for `staging`, keep it via `define` in `jeasx.config.js`:
 
