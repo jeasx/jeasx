@@ -8,7 +8,7 @@ Setting up `Bun` as a bundler is very similar to setting up `esbuild`, so moving
 
 I will keep watching the `esbuild` repository, but if there are no signs of life, `Bun` may become the default bundler for Jeasx. This doesn't mean you have to use `Bun` as your runtime as well: you can stick with `Node.js`. That said, `Bun` works very well as a runtime for Jeasx, so switching may be a viable option for you.
 
-I highly recommend setting up `Bun` as the bundler for your projects, at least as an experiment, and checking that everything works. If something doesn't, please create an issue so that all typical use cases can be covered.
+I highly recommend [setting up Bun](https://www.jeasx.dev/quickstart#bun) as the bundler for your projects, at least as an experiment, and checking that everything works. If something doesn't, please create an issue so that all typical use cases can be covered.
 
 ### 🥟 Bun bundler
 
