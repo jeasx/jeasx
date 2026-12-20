@@ -1,10 +1,13 @@
 # Changelog
 
-## Unreleased
+## UNRELEASED
 
-You can now bundle with `Bun` and keep `Node.js` as your runtime. As `esbuild`
-may be deprecated in Jeasx (see 3.4.0 below), I recommend trying out `Bun`, at
-least as the bundler.
+This release completes the Bun support of 3.4.0: you can now bundle with `Bun`
+and keep `Node.js` as your runtime, for both `jeasx dev` and `jeasx build`. If
+you use only Bun or only Node.js, you don't need to change anything.
+
+As `esbuild` may be deprecated in Jeasx (see 3.4.0 below), I recommend trying
+out `Bun`, at least as the bundler.
 
 ### 🥟 Bun bundler
 
