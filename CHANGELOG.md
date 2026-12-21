@@ -1,6 +1,6 @@
 # Changelog
 
-## UNRELEASED
+## 2026-12-21 - Jeasx 3.4.1 released
 
 This release completes the Bun support of 3.4.0: you can now combine both
 bundlers (`Bun` and `esbuild`) with both runtimes (`Bun` and `Node.js`), for
