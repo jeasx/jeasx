@@ -2,38 +2,41 @@
 
 ## UNRELEASED
 
-This release completes the Bun support of 3.4.0: you can now bundle with `Bun`
-and keep `Node.js` as your runtime, for both `jeasx dev` and `jeasx build`. If
-you use only Bun or only Node.js, you don't need to change anything.
+This release completes the Bun support of 3.4.0: you can now combine both
+bundlers (`Bun` and `esbuild`) with both runtimes (`Bun` and `Node.js`), for
+`jeasx dev` and `jeasx build`. If you use only Bun or only Node.js, you don't
+need to change anything.
 
 As `esbuild` may be deprecated in Jeasx (see 3.4.0 below), I recommend trying
 out `Bun`, at least as the bundler.
 
-### 🥟 Bun bundler
+### 📦 Choosing the bundler
 
-- Set `JEASX_BUNDLER=bun` to use the Bun bundler when Jeasx runs on Node.js,
-  for both `jeasx dev` and `jeasx build`. This requires Bun, either in your
-  project (`npm install bun`) or installed globally. Without the variable,
-  Node.js still uses `esbuild`.
+- Set `JEASX_BUNDLER` to `bun` or `esbuild` to choose the bundler for
+  `jeasx dev` and `jeasx build`, regardless of the runtime. Without the
+  variable, Bun still uses its own bundler and Node.js still uses `esbuild`.
 
-  Set the variable in the shell or in a `package.json` script. It has no effect
+- `JEASX_BUNDLER=bun` on Node.js requires Bun, either in your project
+  (`npm install bun`) or installed globally.
+
+- Set the variable in the shell or in a `package.json` script. It has no effect
   in `.env` files, because they are loaded after the bundler is chosen.
 
-#### Choosing bundler and runtime
+#### Combining bundler and runtime
 
 Both bundlers create the same `dist` layout, so you can build with one and
-serve with either runtime. Only `jeasx dev` can't combine `esbuild` with Bun:
+serve with either runtime:
 
-| Bundler   | Runtime | Development                     | Build and start                                     |
-| --------- | ------- | ------------------------------- | --------------------------------------------------- |
-| Bun       | Bun     | `bun --bun run dev`             | `bun --bun run build`, then `bun --bun run start`   |
-| Bun       | Node.js | `JEASX_BUNDLER=bun npm run dev` | `JEASX_BUNDLER=bun npm run build`, then `npm start` |
-| `esbuild` | Node.js | `npm run dev`                   | `npm run build`, then `npm start`                   |
-| `esbuild` | Bun     | not available                   | `npm run build`, then `bun --bun run start`         |
+| Bundler   | Runtime | Development                               | Build and start                                                         |
+| --------- | ------- | ----------------------------------------- | ----------------------------------------------------------------------- |
+| Bun       | Bun     | `bun --bun run dev`                       | `bun --bun run build`, then `bun --bun run start`                       |
+| Bun       | Node.js | `JEASX_BUNDLER=bun npm run dev`           | `JEASX_BUNDLER=bun npm run build`, then `npm start`                     |
+| `esbuild` | Node.js | `npm run dev`                             | `npm run build`, then `npm start`                                       |
+| `esbuild` | Bun     | `JEASX_BUNDLER=esbuild bun --bun run dev` | `JEASX_BUNDLER=esbuild bun --bun run build`, then `bun --bun run start` |
 
-Without `--bun`, `bun run` starts Jeasx on Node.js. You can omit the flag if
-your project has a `bunfig.toml` with `bun = true` in the `[run]` section, see
-[setting up Bun](https://www.jeasx.dev/quickstart#bun).
+Without `--bun` (or its shorthand `-b`), `bun run` starts Jeasx on Node.js. You
+can omit the flag if your project has a `bunfig.toml` with `bun = true` in the
+`[run]` section, see [setting up Bun](https://www.jeasx.dev/quickstart#bun).
 
 ## 2026-12-20 - Jeasx 3.4.0 released
 

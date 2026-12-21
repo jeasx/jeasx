@@ -49,12 +49,13 @@ async function buildManifest() {
 }
 
 async function bundle() {
-  if (process.isBun) {
-    await import("./bundle-bun.js");
-  } else if (process.env.JEASX_BUNDLER === "bun") {
-    await spawnBunBundler();
-  } else {
+  const bundler = process.env.JEASX_BUNDLER || (process.isBun ? "bun" : "esbuild");
+  if (bundler !== "bun") {
     await import("./bundle-esbuild.js");
+  } else if (process.isBun) {
+    await import("./bundle-bun.js");
+  } else {
+    await spawnBunBundler();
   }
 }
 

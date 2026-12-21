@@ -3,7 +3,17 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { cli, createProject, readManifest, removeProject } from "./support/helpers.js";
+import {
+  BUN,
+  cli,
+  createProject,
+  HAS_BUN,
+  NODE,
+  readManifest,
+  removeProject,
+  startDev,
+  writeFiles,
+} from "./support/helpers.js";
 
 describe("cli", () => {
   test("prints usage and fails without a valid command", () => {
@@ -91,9 +101,9 @@ describe("cli", () => {
   test("build with JEASX_BUNDLER=bun reports a missing Bun installation", () => {
     const dir = createProject({});
     try {
-      // Force the Node runtime with an absolute path: with Bun, the CLI bundles
-      // in-process and ignores JEASX_BUNDLER. The path must be absolute, as PATH
-      // is emptied for the child below.
+      // Force the Node runtime: with Bun, the CLI bundles in-process and doesn't need
+      // to find a Bun binary. The path must be absolute, as PATH is emptied for the
+      // child below.
       const runtime = process.versions.bun
         ? spawnSync("node", ["-p", "process.execPath"], { encoding: "utf8" }).stdout.trim()
         : process.execPath;
@@ -129,6 +139,44 @@ describe("cli", () => {
         files: { "/plain.js": "dist/plain.js" },
       });
     } finally {
+      removeProject(dir);
+    }
+  });
+});
+
+describe("choosing the bundler", { skip: !HAS_BUN && "bun is not installed" }, () => {
+  // JEASX_BUNDLER=bun with Node is covered by the tests of the Bun bundler.
+  for (const [name, runtime, bundler, expected] of [
+    ["Node uses esbuild by default", NODE, undefined, "esbuild"],
+    ["Bun uses its own bundler by default", BUN, undefined, "Bun"],
+    ["Bun uses esbuild if JEASX_BUNDLER=esbuild", BUN, "esbuild", "esbuild"],
+    ["Bun uses its own bundler if JEASX_BUNDLER=bun", BUN, "bun", "Bun"],
+  ]) {
+    test(name, async () => {
+      const dir = createProject({ "src/[index].js": `export default () => "x";` });
+      try {
+        const result = cli(dir, ["build"], { runtime, env: { JEASX_BUNDLER: bundler } });
+        assert.equal(result.status, 0, result.stdout + result.stderr);
+        assert.match(result.stdout, new RegExp(`Bundling with ${expected} v`));
+        assert.deepEqual((await readManifest(dir)).routes, { "/[index]": "dist/[index].js" });
+      } finally {
+        removeProject(dir);
+      }
+    });
+  }
+
+  test("dev with Bun rebuilds with esbuild if JEASX_BUNDLER=esbuild", async () => {
+    const dir = createProject({ "src/[index].js": `export default () => "first";` });
+    const output = () => readFileSync(join(dir, "dist", "[index].js"), "utf8");
+    let dev;
+    try {
+      dev = await startDev(dir, BUN, { JEASX_BUNDLER: "esbuild" });
+      assert.match(dev.output(), /Bundling with esbuild v/);
+      assert.match(output(), /first/);
+      writeFiles(dir, { "src/[index].js": `export default () => "second";` });
+      await dev.waitFor(() => output().includes("second"));
+    } finally {
+      await dev?.stop();
       removeProject(dir);
     }
   });
