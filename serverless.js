@@ -47,6 +47,17 @@ const FASTIFY_SEND_OPTIONS = {
   root: CWD,
 };
 
+/** @type {import("fastify").FastifyServerOptions | undefined} */
+const FASTIFY_SERVER_OPTIONS = await CONFIG.FASTIFY_SERVER_OPTIONS?.();
+
+// End of the path in a url: start of the query string or fragment.
+// Fastify can be configured to start the query string at ";", too.
+const PATH_END =
+  (FASTIFY_SERVER_OPTIONS?.routerOptions?.useSemicolonDelimiter ??
+  FASTIFY_SERVER_OPTIONS?.useSemicolonDelimiter)
+    ? /[?#;]/
+    : /[?#]/;
+
 // Enhance Fastify server from userland
 /** @typedef {import("fastify").FastifyInstance} FastifyInstance */
 /** @type {(fastify: FastifyInstance) => FastifyInstance | Promise<FastifyInstance>} */
@@ -56,9 +67,7 @@ const FASTIFY_SERVER = CONFIG.FASTIFY_SERVER ?? ((fastify) => fastify);
 // A Fastify instance is thenable: awaiting it loads the plugins registered so far
 // and resolves to the instance itself, so further plugins and routes can still be added.
 export default await FASTIFY_SERVER(
-  fastify(
-    /** @type {import("fastify").FastifyServerOptions} */ (await CONFIG.FASTIFY_SERVER_OPTIONS?.()),
-  )
+  fastify(FASTIFY_SERVER_OPTIONS)
     .decorateRequest("route", "")
     .decorateRequest("path", "")
     .decorateReply("file", undefined)
@@ -367,8 +376,6 @@ function* generateRoutes(path) {
   }
 }
 
-// Start of the query string or fragment.
-const QUERY_OR_FRAGMENT = /[?#]/;
 // Scheme and host of urls in absolute form ("http://host").
 const ABSOLUTE_FORM = /^[a-z][a-z\d+.-]*:\/\/[^/]*/i;
 // Repeated slashes or backslashes.
@@ -385,7 +392,7 @@ const DOT_SEGMENT = /(^|\/)\.\.?(\/|$)/;
  * them: ".." could escape the project directory, and "." would be resolved by the
  * file system in development, but not in production. Malformed encodings never get
  * here, as Fastify rejects them with status 400 before any hook runs. Fastify only
- * checks the path up to "?" or "#", so it must be cut at the same place.
+ * checks the path up to PATH_END, so it must be cut at the same place.
  * Urls in absolute form ("http://host/path"), which servers must accept (RFC 9112),
  * are reduced to their path; all other paths must start with a slash (e.g. not "*").
  *
@@ -395,7 +402,7 @@ const DOT_SEGMENT = /(^|\/)\.\.?(\/|$)/;
 function decodePath(url) {
   // Each step only runs if needed, as most paths start with a slash,
   // contain no encoded characters and no repeated slashes.
-  const index = url.search(QUERY_OR_FRAGMENT);
+  const index = url.search(PATH_END);
   let path = index === -1 ? url : url.slice(0, index);
   if (!path.startsWith("/")) {
     path = path.replace(ABSOLUTE_FORM, "") || "/";

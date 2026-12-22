@@ -634,6 +634,66 @@ describe("paths deeper than all routes", () => {
   });
 });
 
+describe("semicolons in urls", () => {
+  const FILES = {
+    "src/[...path].js": `export default ({ request }) => [request.path, request.query];`,
+    "src/admin/[...guard].js": `export default ({ reply }) => reply.code(401).send("denied");`,
+    "public/file.txt": "file",
+  };
+  const urls = ["/a;x=1", "/a;%zz", "/a%3Bb", "/a?x=1;y", "/admin;x=1", "/file.txt;x=1"];
+  const get = (options) => {
+    const dir = createProject({
+      ...FILES,
+      "jeasx.config.js": `export default { FASTIFY_SERVER_OPTIONS: () => (${JSON.stringify(options)}) };`,
+    });
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      return inject(
+        dir,
+        urls.map((url) => ({ url })),
+      ).map((r) => [r.statusCode, r.body]);
+    } finally {
+      removeProject(dir);
+    }
+  };
+
+  test("start the query string if Fastify is configured so", () => {
+    for (const options of [
+      { routerOptions: { useSemicolonDelimiter: true } },
+      // Deprecated, but still supported by Fastify.
+      { useSemicolonDelimiter: true },
+      // Fastify prefers the router options.
+      { useSemicolonDelimiter: false, routerOptions: { useSemicolonDelimiter: true } },
+    ]) {
+      assert.deepEqual(
+        get(options),
+        [
+          [200, '["/a",{"x":"1"}]'],
+          // Malformed escapes are only rejected in the path.
+          [200, '["/a",{"%zz":""}]'],
+          [200, '["/a;b",{}]'],
+          [200, '["/a",{"x":"1;y"}]'],
+          [401, "denied"],
+          [200, "file"],
+        ],
+        JSON.stringify(options),
+      );
+    }
+  });
+
+  test("belong to the path by default", () => {
+    const [semicolon, malformed, ...others] = get({});
+    assert.deepEqual(semicolon, [200, '["/a;x=1",{}]']);
+    assert.equal(malformed[0], 400);
+    assert.deepEqual(others, [
+      [200, '["/a;b",{}]'],
+      [200, '["/a",{"x":"1;y"}]'],
+      [200, '["/admin;x=1",{}]'],
+      [200, '["/file.txt;x=1",{}]'],
+    ]);
+  });
+});
+
 describe("replies sent without returning them", () => {
   test("stop all further routes, even if async hooks or error handlers delay the response", () => {
     const dir = createProject({

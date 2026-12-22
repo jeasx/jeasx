@@ -4,10 +4,15 @@
 
 ### 🐛 Fixes
 
-- **A `#` in a request url no longer causes a 500.** Browsers and curl never
-  send a fragment, but other clients may. Malformed escapes after a `#`, e.g.
-  `/a#%zz`, were answered with status 500 and logged as an error. The
-  fragment is now dropped like the query string, so `request.path` is `/a`.
+- **A `#` or `;` in a request url no longer causes a 500.** Jeasx now ends the
+  path at the same place as Fastify, so `request.path` is `/a` in both cases:
+  - `#`: Browsers and curl never send a fragment, but other clients may.
+    Malformed escapes after it, e.g. `/a#%zz`, were answered with status 500
+    and logged as an error. The fragment is now dropped like the query string.
+  - `;`: With the Fastify option `useSemicolonDelimiter`, it starts the query
+    string like `?`, but Jeasx kept it in the path. So `/a;x=1` didn't reach
+    the route for `/a`, and `/a;%zz` was answered with status 500. Without
+    the option, a `;` still belongs to the path.
 - **`NODE_ENV=development` in a `.env` file no longer breaks `jeasx build`
   and `jeasx start`.** The build watched for changes and never finished, and
   the server ran in development mode without the manifest. Both commands now
