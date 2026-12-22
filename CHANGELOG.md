@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### 🐛 Fixes in `jsx-async-runtime`
+
+- **Stream children are cancelled after a cancel.** A stream child that
+  rendering reaches after the stream's reader cancelled is now cancelled
+  too. Before, it was left as it was, so a `fetch()` body kept its
+  connection until it was garbage-collected, e.g. in a component like
+  `async function Proxy() { return (await fetch(url)).body.pipeThrough(new TextDecoderStream()); }`
+  when the client disconnected during the `fetch()`.
+
+### 📦 Dependency updates
+
+- `jsx-async-runtime@4.0.1`
+
 ## 2026-12-21 - Jeasx 3.4.1 released
 
 This release completes the Bun support of 3.4.0: you can now combine both
