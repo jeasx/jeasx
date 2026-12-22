@@ -217,7 +217,7 @@ describe("bundling with Bun", { skip: !HAS_BUN && "bun is not installed" }, () =
 
   test("dev rebuilds once for a burst of changes and picks up new folders", async () => {
     const dir = createProject({ "src/[index].js": `export default () => "v0";` });
-    const child = spawn(BUN, [join(ROOT, "cli.js"), "dev"], {
+    const child = spawn(BUN, ["--no-env-file", join(ROOT, "cli.js"), "dev"], {
       cwd: dir,
       env: cleanEnv({ PORT: "0", HOST: "127.0.0.1" }),
       stdio: ["ignore", "pipe", "pipe"],

@@ -5,14 +5,22 @@ import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
-import { cleanEnv, cli, createProject, inject, removeProject, ROOT } from "./support/helpers.js";
+import {
+  cleanEnv,
+  cli,
+  createProject,
+  inject,
+  removeProject,
+  ROOT,
+  runtimeFlags,
+} from "./support/helpers.js";
 
 let nextPort = 31000 + (process.pid % 1000) * 2;
 
 /** Starts the cli with a command and returns the process and a fetch helper. */
 async function startServer(dir, command, env = {}) {
   const port = nextPort++;
-  const child = spawn(process.execPath, [join(ROOT, "cli.js"), command], {
+  const child = spawn(process.execPath, [...runtimeFlags(), join(ROOT, "cli.js"), command], {
     cwd: dir,
     env: cleanEnv({ PORT: String(port), ...env }),
     stdio: "pipe",
@@ -37,7 +45,7 @@ async function startServer(dir, command, env = {}) {
 
 /** Starts the cli without waiting for the server, e.g. to send signals while it is booting. */
 function spawnCli(dir, command, env = {}) {
-  const child = spawn(process.execPath, [join(ROOT, "cli.js"), command], {
+  const child = spawn(process.execPath, [...runtimeFlags(), join(ROOT, "cli.js"), command], {
     cwd: dir,
     env: cleanEnv({ PORT: "0", HOST: "127.0.0.1", ...env }),
     stdio: "pipe",
@@ -529,12 +537,16 @@ describe("servers", () => {
     try {
       assert.equal(cli(dir, ["build"]).status, 0);
       rmSync(join(dir, "dist", ".jeasx.manifest.js"));
-      const result = spawnSync(process.execPath, [join(ROOT, "cli.js"), "start"], {
-        cwd: dir,
-        env: cleanEnv({ PORT: "0", HOST: "127.0.0.1" }),
-        encoding: "utf8",
-        timeout: 10_000,
-      });
+      const result = spawnSync(
+        process.execPath,
+        [...runtimeFlags(), join(ROOT, "cli.js"), "start"],
+        {
+          cwd: dir,
+          env: cleanEnv({ PORT: "0", HOST: "127.0.0.1" }),
+          encoding: "utf8",
+          timeout: 10_000,
+        },
+      );
       assert.notEqual(result.status, 0);
       assert.match(result.stderr, /\.jeasx\.manifest\.js/);
     } finally {

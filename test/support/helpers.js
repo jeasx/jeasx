@@ -14,6 +14,15 @@ export const NODE = process.versions.bun ? "node" : process.execPath;
 export const BUN = process.versions.bun ? process.execPath : process.env.BUN || "bun";
 export const HAS_BUN = spawnSync(BUN, ["--version"]).status === 0;
 
+/**
+ * Flags to run Jeasx with the given runtime. Bun loads .env files on its own if it runs a file
+ * directly, with other rules than env.js. "bun --bun run build" doesn't, so the tests disable it.
+ * @param {string} [runtime]
+ */
+export function runtimeFlags(runtime = process.execPath) {
+  return runtime === BUN ? ["--no-env-file"] : [];
+}
+
 export const ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const TMP = join(ROOT, "test", ".tmp");
 
@@ -72,7 +81,7 @@ export function cleanEnv(env = {}) {
  * timeout in milliseconds kills the cli, e.g. if a build hangs; result.signal tells then.
  */
 export function cli(dir, args, { env, runtime = process.execPath, timeout } = {}) {
-  return spawnSync(runtime, [join(ROOT, "cli.js"), ...args], {
+  return spawnSync(runtime, [...runtimeFlags(runtime), join(ROOT, "cli.js"), ...args], {
     cwd: dir,
     env: cleanEnv(env),
     encoding: "utf8",
@@ -88,7 +97,7 @@ export function cli(dir, args, { env, runtime = process.execPath, timeout } = {}
  */
 export async function startDev(dir, runtime, env = {}) {
   const port = await freePort();
-  const child = spawn(runtime, [join(ROOT, "cli.js"), "dev"], {
+  const child = spawn(runtime, [...runtimeFlags(runtime), join(ROOT, "cli.js"), "dev"], {
     cwd: dir,
     env: cleanEnv({ PORT: String(port), HOST: "127.0.0.1", ...env }),
     stdio: ["ignore", "pipe", "pipe"],
@@ -154,7 +163,11 @@ async function freePort() {
 export function inject(dir, steps, env = {}, runtime = process.execPath) {
   const result = spawnSync(
     runtime,
-    [join(ROOT, "test", "support", "inject.js"), JSON.stringify(steps)],
+    [
+      ...runtimeFlags(runtime),
+      join(ROOT, "test", "support", "inject.js"),
+      JSON.stringify(steps),
+    ],
     { cwd: dir, env: cleanEnv(env), encoding: "utf8" },
   );
   if (result.status !== 0) {
