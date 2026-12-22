@@ -68,13 +68,15 @@ export function cleanEnv(env = {}) {
  * Runs the jeasx cli in the given project.
  * @param {string} dir
  * @param {string[]} args
- * @param {{ env?: Record<string, string>, runtime?: string }} [options]
+ * @param {{ env?: Record<string, string>, runtime?: string, timeout?: number }} [options]
+ * timeout in milliseconds kills the cli, e.g. if a build hangs; result.signal tells then.
  */
-export function cli(dir, args, { env, runtime = process.execPath } = {}) {
+export function cli(dir, args, { env, runtime = process.execPath, timeout } = {}) {
   return spawnSync(runtime, [join(ROOT, "cli.js"), ...args], {
     cwd: dir,
     env: cleanEnv(env),
     encoding: "utf8",
+    timeout,
   });
 }
 

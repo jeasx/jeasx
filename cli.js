@@ -3,12 +3,19 @@ import { spawn } from "node:child_process";
 import { mkdir, rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
+// "start" and "build": NODE_ENV defaults to "production" unless the environment sets it
+// (e.g. "staging"). .env files never overwrite variables, so a NODE_ENV in a file is ignored.
+// With "development" from a file, the build would watch forever, and the server would
+// skip the manifest.
+
 switch (process.argv[2]) {
   case "start":
+    process.env.NODE_ENV ??= "production";
     await start();
     break;
 
   case "build":
+    process.env.NODE_ENV ??= "production";
     await clean();
     await createDirectories();
     await bundle();

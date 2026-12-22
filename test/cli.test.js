@@ -89,6 +89,23 @@ describe("cli", () => {
     }
   });
 
+  test("build ignores NODE_ENV=development from a .env file", async () => {
+    for (const bundler of ["esbuild", ...(HAS_BUN ? ["bun"] : [])]) {
+      const dir = createProject({
+        "src/[index].js": `export default () => "x";`,
+        ".env": "NODE_ENV=development",
+      });
+      try {
+        // In development mode, the bundler would watch for changes and never exit.
+        const result = cli(dir, ["build"], { env: { JEASX_BUNDLER: bundler }, timeout: 30_000 });
+        assert.deepEqual([result.status, result.signal], [0, null], `${bundler}\n${result.stderr}`);
+        assert.deepEqual((await readManifest(dir)).routes, { "/[index]": "dist/[index].js" });
+      } finally {
+        removeProject(dir);
+      }
+    }
+  });
+
   test("build fails on bundling errors", () => {
     const dir = createProject({ "src/[index].js": `export default (` });
     try {

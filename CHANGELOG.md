@@ -8,6 +8,12 @@
   send a fragment, but other clients may. Malformed escapes after a `#`, e.g.
   `/a#%zz`, were answered with status 500 and logged as an error. The
   fragment is now dropped like the query string, so `request.path` is `/a`.
+- **`NODE_ENV=development` in a `.env` file no longer breaks `jeasx build`
+  and `jeasx start`.** The build watched for changes and never finished, and
+  the server ran in development mode without the manifest. Both commands now
+  default `NODE_ENV` to `production`, unless the environment sets it, e.g.
+  `NODE_ENV=staging jeasx start`. A `NODE_ENV` from a `.env` file is ignored,
+  and `.env.production` and `.env.production.local` are now loaded.
 
 ### 🐛 Fixes in `jsx-async-runtime`
 
