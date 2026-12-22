@@ -1,6 +1,6 @@
 # Changelog
 
-## UNRELEASED
+## 2026-12-22 - Jeasx 3.4.2 released
 
 This release only fixes bugs, but I recommend updating soon, especially if you
 protect pages or files with a `[...guard]` or run a public server: a guard was
