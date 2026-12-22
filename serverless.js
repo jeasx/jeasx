@@ -63,39 +63,35 @@ const PATH_END =
 /** @type {(fastify: FastifyInstance) => FastifyInstance | Promise<FastifyInstance>} */
 const FASTIFY_SERVER = CONFIG.FASTIFY_SERVER ?? ((fastify) => fastify);
 
-// Create and export a Fastify instance.
-// A Fastify instance is thenable: awaiting it loads the plugins registered so far
-// and resolves to the instance itself, so further plugins and routes can still be added.
-export default await FASTIFY_SERVER(
-  fastify(FASTIFY_SERVER_OPTIONS)
-    .decorateRequest("route", "")
-    .decorateRequest("path", "")
-    .decorateReply("file", undefined)
-    .addHook("onRequest", async (request, reply) => {
-      const path = decodePath(request.url);
-      if (path === undefined) {
-        reply.code(400).send();
-        return reply;
-      }
-      request.path = path;
-    })
-    .addHook("onSend", markSendCalled)
-    .addHook("onError", markSendCalled)
-    .all("*", async (request, reply) => {
-      const payload = await handler(request, reply);
-      if (
-        reply.getHeader("content-type") === undefined &&
-        (typeof payload === "string" ||
-          payload instanceof ReadableStream ||
-          payload instanceof Uint8Array ||
-          // Static files bring their own content type (or none, e.g. for 304).
-          (payload instanceof Readable && payload !== reply.file?.stream))
-      ) {
-        reply.type("text/html; charset=utf-8");
-      }
-      return payload;
-    }),
-);
+// Create a Fastify instance. It's exported at the end of this file.
+const server = fastify(FASTIFY_SERVER_OPTIONS)
+  .decorateRequest("route", "")
+  .decorateRequest("path", "")
+  .decorateReply("file", undefined)
+  .addHook("onRequest", async (request, reply) => {
+    const path = decodePath(request.url);
+    if (path === undefined) {
+      reply.code(400).send();
+      return reply;
+    }
+    request.path = path;
+  })
+  .addHook("onSend", markSendCalled)
+  .addHook("onError", markSendCalled)
+  .all("*", async (request, reply) => {
+    const payload = await handler(request, reply);
+    if (
+      reply.getHeader("content-type") === undefined &&
+      (typeof payload === "string" ||
+        payload instanceof ReadableStream ||
+        payload instanceof Uint8Array ||
+        // Static files bring their own content type (or none, e.g. for 304).
+        (payload instanceof Readable && payload !== reply.file?.stream))
+    ) {
+      reply.type("text/html; charset=utf-8");
+    }
+    return payload;
+  });
 
 // Marks replies once reply.send() was called.
 const SEND_CALLED = Symbol("send-called");
@@ -507,3 +503,9 @@ async function sendFile(request, path) {
   }
   return result;
 }
+
+// Must stay at the end: FASTIFY_SERVER may already send requests, e.g. with inject(),
+// which need all constants above.
+// A Fastify instance is thenable: awaiting it loads the plugins registered so far
+// and resolves to the instance itself, so further plugins and routes can still be added.
+export default await FASTIFY_SERVER(server);

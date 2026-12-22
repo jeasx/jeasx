@@ -33,6 +33,9 @@
   closed if a guard drops or replaces `reply.file` without closing it, or if
   the client disconnects before the file is opened, e.g. during an async
   hook, and a guard answers instead of the file.
+- **`FASTIFY_SERVER` can send requests**, e.g. with `fastify.inject("/")` to
+  warm up a page. Before, all of them were answered with status 500 and
+  "Cannot access 'SEND_CALLED' before initialization".
 
 ### 🐛 Fixes in `jsx-async-runtime`
 

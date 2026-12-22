@@ -928,6 +928,43 @@ describe("project paths with special characters", () => {
   });
 });
 
+describe("requests sent by FASTIFY_SERVER", () => {
+  test("are answered like any other request, e.g. to warm up pages", () => {
+    const dir = createProject({
+      "jeasx.config.js": `export default {
+        FASTIFY_SERVER: async (fastify) => {
+          fastify.get("/custom", async () => "custom");
+          globalThis.warmup = [];
+          for (const url of ["/", "/file.txt", "/custom", "/missing", "//a\\\\b"]) {
+            const { statusCode, body } = await fastify.inject(url);
+            globalThis.warmup.push([statusCode, body]);
+          }
+          return fastify;
+        },
+      };`,
+      "src/[index].js": `export default () => "home";`,
+      "src/[404].js": `export default ({ request }) => "missing " + request.path;`,
+      "src/[warmup].js": `export default () => globalThis.warmup;`,
+      "public/file.txt": "file",
+    });
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      for (const env of [{}, { NODE_ENV: "development" }]) {
+        const [warmup] = inject(dir, [{ url: "/warmup" }], env);
+        assert.deepEqual(JSON.parse(warmup.body), [
+          [200, "home"],
+          [200, "file"],
+          [200, "custom"],
+          [404, "missing /missing"],
+          [404, "missing /a/b"],
+        ]);
+      }
+    } finally {
+      removeProject(dir);
+    }
+  });
+});
+
 describe("config variants", () => {
   const variants = {
     "sync functions, options without values": `export default {
