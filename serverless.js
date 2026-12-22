@@ -32,11 +32,6 @@ const MANIFEST = NODE_ENV_IS_DEVELOPMENT
 const MODULE_BY_ROUTE = Object.assign(Object.create(null), MANIFEST.routes);
 /** @type {typeof MANIFEST.files} */
 const FILE_BY_PATH = Object.assign(Object.create(null), MANIFEST.files);
-// Number of folders above the most deeply nested route, including the root,
-// e.g. 3 for "/a/b/[c]". Unknown in development, as routes may be added.
-const MAX_FOLDERS = NODE_ENV_IS_DEVELOPMENT
-  ? Infinity
-  : Math.max(1, ...Object.keys(MODULE_BY_ROUTE).map((route) => route.split("/").length - 1));
 
 // All config options may be sync or async functions.
 
@@ -49,19 +44,6 @@ const FASTIFY_SEND_OPTIONS = {
 
 /** @type {import("fastify").FastifyServerOptions | undefined} */
 const FASTIFY_SERVER_OPTIONS = await CONFIG.FASTIFY_SERVER_OPTIONS?.();
-
-// End of the path in a url: start of the query string or fragment.
-// Fastify can be configured to start the query string at ";", too.
-const PATH_END =
-  (FASTIFY_SERVER_OPTIONS?.routerOptions?.useSemicolonDelimiter ??
-  FASTIFY_SERVER_OPTIONS?.useSemicolonDelimiter)
-    ? /[?#;]/
-    : /[?#]/;
-
-// Enhance Fastify server from userland
-/** @typedef {import("fastify").FastifyInstance} FastifyInstance */
-/** @type {(fastify: FastifyInstance) => FastifyInstance | Promise<FastifyInstance>} */
-const FASTIFY_SERVER = CONFIG.FASTIFY_SERVER ?? ((fastify) => fastify);
 
 // Create a Fastify instance. It's exported at the end of this file.
 const server = fastify(FASTIFY_SERVER_OPTIONS)
@@ -307,6 +289,12 @@ function isPlainObject(value) {
 // Names of special routes which must not be requested as "/a/b/[c]".
 const SPECIAL_SEGMENTS = new Set(["index", "...guard", "...path"]);
 
+// Number of folders above the most deeply nested route, including the root,
+// e.g. 3 for "/a/b/[c]". Unknown in development, as routes may be added.
+const MAX_FOLDERS = NODE_ENV_IS_DEVELOPMENT
+  ? Infinity
+  : Math.max(1, ...Object.keys(MODULE_BY_ROUTE).map((route) => route.split("/").length - 1));
+
 /**
  * Generates all possible routes based on the given input path.
  *
@@ -378,6 +366,14 @@ const ABSOLUTE_FORM = /^[a-z][a-z\d+.-]*:\/\/[^/]*/i;
 const SLASHES = /[\\/]{2,}|\\/;
 // "." or ".." as a path segment.
 const DOT_SEGMENT = /(^|\/)\.\.?(\/|$)/;
+
+// End of the path in a url: start of the query string or fragment.
+// Fastify can be configured to start the query string at ";", too.
+const PATH_END =
+  (FASTIFY_SERVER_OPTIONS?.routerOptions?.useSemicolonDelimiter ??
+  FASTIFY_SERVER_OPTIONS?.useSemicolonDelimiter)
+    ? /[?#;]/
+    : /[?#]/;
 
 /**
  * Extracts the path from a request url (dropping the query string and a fragment,
@@ -503,6 +499,11 @@ async function sendFile(request, path) {
   }
   return result;
 }
+
+// Enhance Fastify server from userland
+/** @typedef {import("fastify").FastifyInstance} FastifyInstance */
+/** @type {(fastify: FastifyInstance) => FastifyInstance | Promise<FastifyInstance>} */
+const FASTIFY_SERVER = CONFIG.FASTIFY_SERVER ?? ((fastify) => fastify);
 
 // Must stay at the end: FASTIFY_SERVER may already send requests, e.g. with inject(),
 // which need all constants above.
