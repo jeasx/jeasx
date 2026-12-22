@@ -4,47 +4,34 @@
 
 ### 🐛 Fixes
 
-- **A `#` or `;` in a request url no longer causes a 500.** Jeasx now ends the
-  path at the same place as Fastify, so `request.path` is `/a` in both cases:
-  - `#`: Browsers and curl never send a fragment, but other clients may.
-    Malformed escapes after it, e.g. `/a#%zz`, were answered with status 500
-    and logged as an error. The fragment is now dropped like the query string.
-  - `;`: With the Fastify option `useSemicolonDelimiter`, it starts the query
-    string like `?`, but Jeasx kept it in the path. So `/a;x=1` didn't reach
-    the route for `/a`, and `/a;%zz` was answered with status 500. Without
-    the option, a `;` still belongs to the path.
-- **`NODE_ENV=development` in a `.env` file no longer breaks `jeasx build`
-  and `jeasx start`.** The build watched for changes and never finished, and
-  the server ran in development mode without the manifest. Both commands now
-  default `NODE_ENV` to `production`, unless the environment sets it, e.g.
-  `NODE_ENV=staging jeasx start`. A `NODE_ENV` from a `.env` file is ignored,
-  and `.env.production` and `.env.production.local` are now loaded.
-- **A guard that fails to load is never skipped.** If a route module threw a
-  "file not found" error while loading, e.g. by a top-level
-  `readFileSync("users.json")`, it was treated as a missing route. For a
-  `[...guard]`, this left all routes and static files below it unprotected,
-  and nothing was logged. Such errors are now answered with status 500.
-- **Long urls no longer block the production server.** Looking up the routes
-  for a url with thousands of segments like `/a/a/a/...` took several hundred
-  milliseconds, during which no other request was answered. Folders deeper
-  than the most deeply nested route are now skipped, so it takes less than
-  one.
-- **Fewer leaked file handles:** the stream of a static file is now also
-  closed if a guard drops or replaces `reply.file` without closing it, or if
-  the client disconnects before the file is opened, e.g. during an async
-  hook, and a guard answers instead of the file.
-- **`FASTIFY_SERVER` can send requests**, e.g. with `fastify.inject("/")` to
-  warm up a page. Before, all of them were answered with status 500 and
-  "Cannot access 'SEND_CALLED' before initialization".
+- **Urls with `#` or `;` no longer cause a 500.** Malformed escapes after a
+  `#`, e.g. `/a#%zz`, failed; the fragment is now dropped. With the Fastify
+  option `useSemicolonDelimiter`, a `;` now starts the query string, so
+  `/a;x=1` reaches the route for `/a`.
+- **`jeasx build` and `jeasx start` ignore a `NODE_ENV` from `.env` files.**
+  With `development`, the build never finished and the server ran in
+  development mode. The default is now `production`, so `.env.production` and
+  `.env.production.local` are loaded. To change it, set it in the environment,
+  e.g. `NODE_ENV=staging jeasx start`.
+- **Guards that fail to load are never skipped.** A "file not found" error
+  while loading a route module, e.g. from a top-level
+  `readFileSync("users.json")`, was treated as a missing route. For a
+  `[...guard]`, this silently left all routes and files below it unprotected.
+  Such errors are now answered with status 500.
+- **Long urls no longer block the production server.** Routing a url with
+  thousands of segments (`/a/a/a/...`) took several hundred milliseconds, now
+  it takes less than one.
+- **Fewer leaked file handles.** Static files are now also closed if a guard
+  drops or replaces `reply.file`, or if the client disconnects before the file
+  is opened.
+- **`FASTIFY_SERVER` can send requests**, e.g. `fastify.inject("/")` to warm up
+  a page. Before, they were answered with status 500.
 
 ### 🐛 Fixes in `jsx-async-runtime`
 
-- **Stream children are cancelled after a cancel.** A stream child that
-  rendering reaches after the stream's reader cancelled is now cancelled
-  too. Before, it was left as it was, so a `fetch()` body kept its
-  connection until it was garbage-collected, e.g. in a component like
-  `async function Proxy() { return (await fetch(url)).body.pipeThrough(new TextDecoderStream()); }`
-  when the client disconnected during the `fetch()`.
+- **Stream children reached after a cancel are cancelled, too.** If the client
+  disconnected during a `fetch()`, its body kept the connection open until it
+  was garbage-collected.
 
 ### 📦 Dependency updates
 
