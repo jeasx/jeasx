@@ -24,6 +24,10 @@
   milliseconds, during which no other request was answered. Folders deeper
   than the most deeply nested route are now skipped, so it takes less than
   one.
+- **Fewer leaked file handles:** the stream of a static file is now also
+  closed if a guard drops or replaces `reply.file` without closing it, or if
+  the client disconnects before the file is opened, e.g. during an async
+  hook, and a guard answers instead of the file.
 
 ### 🐛 Fixes in `jsx-async-runtime`
 

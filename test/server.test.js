@@ -222,6 +222,93 @@ describe("servers", () => {
     }
   });
 
+  test("file streams are destroyed when a guard drops or replaces the file", () => {
+    const dir = createProject({
+      "public/dropped.txt": "file",
+      "public/replaced.txt": "file",
+      "src/[...guard].js": `import { Readable } from "node:stream";
+        export default ({ request, reply }) => {
+          if (!reply.file) return;
+          (globalThis.streams ??= []).push(reply.file.stream);
+          reply.file = request.path === "/replaced.txt"
+            ? { ...reply.file, stream: Readable.from(["FILE"]) }
+            : undefined;
+        };`,
+      // Wait briefly, so the responses of the previous requests have been closed.
+      "src/[destroyed].js": `export default async () => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        return globalThis.streams.map((stream) => stream.destroyed);
+      };`,
+    });
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      const responses = inject(
+        dir,
+        ["/dropped.txt", "/replaced.txt", "/destroyed"].map((url) => ({ url })),
+      );
+      assert.deepEqual(
+        responses.map((r) => [r.statusCode, r.body]),
+        [
+          [404, ""],
+          [200, "FILE"],
+          [200, "[true,true]"],
+        ],
+      );
+    } finally {
+      removeProject(dir);
+    }
+  });
+
+  for (const http2 of [false, true]) {
+    test(`file streams are destroyed when the client is gone early (HTTP/${http2 ? 2 : 1})`, () => {
+      const dir = createProject({
+        "jeasx.config.js": `import { once } from "node:events";
+          export default {
+            FASTIFY_SERVER_OPTIONS: () => (${JSON.stringify(http2 ? { http2 } : {})}),
+            FASTIFY_SERVER: (fastify) => fastify.addHook("preHandler", async (request, reply) => {
+              (reply.raw.stream ?? request.raw.socket).destroy();
+              // Before the file is looked up, otherwise while it is looked up.
+              if (request.path === "/before.txt") await once(reply.raw, "close");
+            }),
+          };`,
+        "public/before.txt": "file",
+        "public/during.txt": "file",
+        // The guard answers instead of the file, so nobody reads its stream.
+        "src/[...guard].js": `export default ({ reply }) => {
+          (globalThis.streams ??= []).push(reply.file.stream);
+          return "guarded";
+        };`,
+        "client.js": `import { get } from "node:http";
+          import { connect } from "node:http2";
+          const { default: server } = await import(${JSON.stringify(join(ROOT, "serverless.js"))});
+          const origin = await server.listen({ host: "127.0.0.1", port: 0 });
+          const session = ${http2} && connect(origin);
+          for (const path of ["/before.txt", "/during.txt"]) {
+            const request = session ? session.request({ ":path": path }) : get(origin + path);
+            await new Promise((resolve) => request.on("error", () => {}).on("close", resolve));
+          }
+          // The server handles the requests although their client is gone.
+          const destroyed = () => (globalThis.streams ?? []).map((stream) => stream.destroyed);
+          for (let i = 0; i < 100 && String(destroyed()) !== "true,true"; i++) {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+          }
+          console.log(JSON.stringify(destroyed()));
+          process.exit();`,
+      });
+      try {
+        assert.equal(cli(dir, ["build"]).status, 0);
+        const { stdout, stderr } = spawnSync(process.execPath, ["client.js"], {
+          cwd: dir,
+          env: cleanEnv(),
+          encoding: "utf8",
+        });
+        assert.equal(stdout.trim(), "[true,true]", stderr);
+      } finally {
+        removeProject(dir);
+      }
+    });
+  }
+
   test("serverless.js can be used by other servers, e.g. as a Vercel function", async () => {
     const dir = createProject({
       "src/[index].js": `export default ({ request }) => "serverless " + request.path;`,

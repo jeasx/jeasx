@@ -73,11 +73,6 @@ export default await FASTIFY_SERVER(
     .addHook("onSend", markSendCalled)
     .addHook("onError", markSendCalled)
     .all("*", async (request, reply) => {
-      // Close the file stream once the response is finished or aborted,
-      // otherwise its file handle leaks if nobody reads it. Waiting for the
-      // response also covers routes which send the stream via reply.send().
-      reply.raw.once("close", () => reply.file?.stream.destroy());
-
       const payload = await handler(request, reply);
       if (
         reply.getHeader("content-type") === undefined &&
@@ -132,7 +127,9 @@ async function handler(request, reply) {
   const props = { request, reply };
 
   // Check for static file and store result for later processing.
-  reply.file = await tryFile(request);
+  const file = await tryFile(request);
+  reply.file = file;
+  closeFileWithResponse(reply, file);
 
   // Execute route handlers for current request
   for (const route of generateRoutes(request.path)) {
@@ -242,6 +239,29 @@ async function handler(request, reply) {
   }
 
   return await renderResponse(context, response);
+}
+
+/**
+ * Closes the stream of a static file once the response is finished or aborted,
+ * otherwise its file handle leaks if nobody reads it. Waiting for the response
+ * also covers routes which send the stream via reply.send().
+ * @param {import("fastify").FastifyReply} reply
+ * @param {import("@fastify/send").BaseSendResult | undefined} file
+ */
+function closeFileWithResponse(reply, file) {
+  const close = () => {
+    // Guards may drop or replace reply.file, so the original file is closed, too.
+    file?.stream.destroy();
+    reply.file?.stream.destroy();
+  };
+  // The client may be gone already, e.g. while an async hook was running or the file
+  // was looked up. "close" isn't emitted again then. Only the stream tells for HTTP/2.
+  const { destroyed } = /** @type {any} */ (reply.raw).stream ?? reply.raw;
+  if (destroyed) {
+    close();
+  } else {
+    reply.raw.once("close", close);
+  }
 }
 
 /**
