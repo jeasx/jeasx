@@ -19,6 +19,11 @@
   `readFileSync("users.json")`, it was treated as a missing route. For a
   `[...guard]`, this left all routes and static files below it unprotected,
   and nothing was logged. Such errors are now answered with status 500.
+- **Long urls no longer block the production server.** Looking up the routes
+  for a url with thousands of segments like `/a/a/a/...` took several hundred
+  milliseconds, during which no other request was answered. Folders deeper
+  than the most deeply nested route are now skipped, so it takes less than
+  one.
 
 ### 🐛 Fixes in `jsx-async-runtime`
 

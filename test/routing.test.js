@@ -577,6 +577,63 @@ describe("routing without any route", () => {
   });
 });
 
+describe("paths deeper than all routes", () => {
+  test("are answered by the closest routes above them", () => {
+    const dir = createProject({
+      "src/[404].js": `export default () => "root 404";`,
+      "src/a/b/[...guard].js": `export default () => ({ guard: "a/b" });`,
+      "src/a/b/[...path].js": `export default ({ request, guard }) => request.path + " " + guard;`,
+      "src/x/[...guard].js": `export default ({ reply }) => reply.code(401).send("denied");`,
+    });
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      for (const env of [{}, { NODE_ENV: "development" }]) {
+        const urls = ["/a/b", "/a/b/c", "/a/b/c/d/e/f", "/a/c/d/e/f", "/x", "/x/a/b/c/d"];
+        const responses = inject(
+          dir,
+          urls.map((url) => ({ url })),
+          env,
+        );
+        assert.deepEqual(
+          responses.map((r) => [r.statusCode, r.body]),
+          [
+            [200, "/a/b a/b"],
+            [200, "/a/b/c a/b"],
+            [200, "/a/b/c/d/e/f a/b"],
+            [404, "root 404"],
+            [401, "denied"],
+            [401, "denied"],
+          ],
+        );
+      }
+    } finally {
+      removeProject(dir);
+    }
+  });
+
+  test("don't block the production server", () => {
+    const dir = createProject({
+      // The first and the last route of a request, so all lookups happen in between.
+      "src/[...guard].js": `export default function () { this.start = performance.now(); }`,
+      "src/[404].js": `export default function () { return String(performance.now() - this.start); }`,
+    });
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      // About the longest url Node accepts (16 KB for all headers). Looking up routes for
+      // each of its 8000 segments takes several hundred milliseconds, otherwise less than one.
+      const responses = inject(dir, Array(5).fill({ url: "/a".repeat(8000) }));
+      assert.deepEqual(
+        responses.map((r) => r.statusCode),
+        Array(5).fill(404),
+      );
+      const duration = responses.reduce((sum, r) => sum + Number(r.body), 0);
+      assert.ok(duration < 500, `${duration}ms`);
+    } finally {
+      removeProject(dir);
+    }
+  });
+});
+
 describe("replies sent without returning them", () => {
   test("stop all further routes, even if async hooks or error handlers delay the response", () => {
     const dir = createProject({

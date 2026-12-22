@@ -32,6 +32,11 @@ const MANIFEST = NODE_ENV_IS_DEVELOPMENT
 const MODULE_BY_ROUTE = Object.assign(Object.create(null), MANIFEST.routes);
 /** @type {typeof MANIFEST.files} */
 const FILE_BY_PATH = Object.assign(Object.create(null), MANIFEST.files);
+// Number of folders above the most deeply nested route, including the root,
+// e.g. 3 for "/a/b/[c]". Unknown in development, as routes may be added.
+const MAX_FOLDERS = NODE_ENV_IS_DEVELOPMENT
+  ? Infinity
+  : Math.max(1, ...Object.keys(MODULE_BY_ROUTE).map((route) => route.split("/").length - 1));
 
 // All config options may be sync or async functions.
 
@@ -290,11 +295,15 @@ const SPECIAL_SEGMENTS = new Set(["index", "...guard", "...path"]);
  *  "/a/b/c/[404]","/a/b/[404]","/a/[404]","/[404]"
  * ]
  *
+ * In production, guards, paths and 404s are only generated for folders which may
+ * contain routes. Otherwise a long path like "/a/a/a/..." would take quadratic
+ * time and block the server.
+ *
  * @param {string} path
  * @returns {Generator<string | typeof STATIC_FILE_ROUTE>}
  */
 function* generateRoutes(path) {
-  // Transform given path into array of all its segments.
+  // Transform given path into array of all its segments (up to MAX_FOLDERS).
   // "/a/b/c" => ["", "/a", "/a/b", "/a/b/c"]
   const segments = [""];
   let edgeSegment = "";
@@ -302,7 +311,9 @@ function* generateRoutes(path) {
     // Ignore redundant slashes.
     if (segment !== "") {
       edgeSegment += `/${segment}`;
-      segments.push(edgeSegment);
+      if (segments.length < MAX_FOLDERS) {
+        segments.push(edgeSegment);
+      }
     }
   }
 
