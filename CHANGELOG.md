@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### 🐛 Fixes
+
+- **A `#` in a request url no longer causes a 500.** Browsers and curl never
+  send a fragment, but other clients may. Malformed escapes after a `#`, e.g.
+  `/a#%zz`, were answered with status 500 and logged as an error. The
+  fragment is now dropped like the query string, so `request.path` is `/a`.
+
 ### 🐛 Fixes in `jsx-async-runtime`
 
 - **Stream children are cancelled after a cancel.** A stream child that

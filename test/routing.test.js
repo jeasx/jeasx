@@ -352,6 +352,19 @@ for (const mode of ["production", "development"]) {
       assert.equal(get("/..a").statusCode, 404);
     });
 
+    test("fragments are dropped like the query string", () => {
+      // Browsers never send them, but other clients may, also with malformed encodings,
+      // which Fastify doesn't check after "#".
+      const urls = ["/blog/a#b", "/blog/a#%zz", "/blog/a#%", "/blog/a#x?y=%"];
+      // Fastify rejects urls in absolute form with a fragment itself.
+      const absolute = "http://evil.example/blog/a#b";
+      const r = getAll([...urls, absolute].map((url) => ({ url, raw: true })));
+      urls.forEach((url, i) => {
+        assert.deepEqual([r[i].statusCode, r[i].body], [200, "blog /blog/a /blog/[...path]"], url);
+      });
+      assert.equal(r[urls.length].statusCode, 400, absolute);
+    });
+
     test("paths too long for the file system fall through to [404]", () => {
       // Names longer than 255 bytes, and paths longer than PATH_MAX (4096 on Linux),
       // can't name a route module, so they are answered like any other missing route.
