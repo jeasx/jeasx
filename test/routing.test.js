@@ -747,6 +747,43 @@ describe("development mode", () => {
       removeProject(dir);
     }
   });
+
+  test("guards failing to load with a file system error are never skipped", () => {
+    // The same error codes tell that a route module is missing, if they come from looking it up.
+    const paths = {
+      ENOENT: `"missing.json"`,
+      ENOTDIR: `"jeasx.config.js/users.json"`,
+      ENAMETOOLONG: `"a".repeat(300)`,
+    };
+    const files = {};
+    for (const [code, path] of Object.entries(paths)) {
+      files[`src/${code}/[...guard].js`] = `import { readFileSync } from "node:fs";
+        const users = readFileSync(${path}, "utf8");
+        export default ({ request, reply }) => {
+          if (!users.includes(request.headers.authorization)) return reply.code(401).send("denied");
+        };`;
+      files[`src/${code}/[index].js`] = `export default () => "secret page";`;
+      files[`public/${code}/file.txt`] = "secret file";
+    }
+    const dir = createProject(files);
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      const urls = Object.keys(paths).flatMap((code) => [`/${code}`, `/${code}/file.txt`]);
+      for (const env of [{}, { NODE_ENV: "development" }]) {
+        const responses = inject(
+          dir,
+          urls.map((url) => ({ url })),
+          env,
+        );
+        urls.forEach((url, i) => {
+          assert.equal(responses[i].statusCode, 500, `${url} ${JSON.stringify(env)}`);
+          assert.doesNotMatch(responses[i].body, /secret/);
+        });
+      }
+    } finally {
+      removeProject(dir);
+    }
+  });
 });
 
 describe("project paths with special characters", () => {

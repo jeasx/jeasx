@@ -14,6 +14,11 @@
   default `NODE_ENV` to `production`, unless the environment sets it, e.g.
   `NODE_ENV=staging jeasx start`. A `NODE_ENV` from a `.env` file is ignored,
   and `.env.production` and `.env.production.local` are now loaded.
+- **A guard that fails to load is never skipped.** If a route module threw a
+  "file not found" error while loading, e.g. by a top-level
+  `readFileSync("users.json")`, it was treated as a missing route. For a
+  `[...guard]`, this left all routes and static files below it unprotected,
+  and nothing was logged. Such errors are now answered with status 500.
 
 ### 🐛 Fixes in `jsx-async-runtime`
 

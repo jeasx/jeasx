@@ -151,40 +151,29 @@ async function handler(request, reply) {
     }
 
     // Module was not loaded yet?
-    try {
-      if (typeof module === "string") {
-        // Production: Load and cache module only via pre-calculated path.
-        // This avoids potential path traversal vulnerabilities caused
-        // by unexpected `route` values.
-        module = MODULE_BY_ROUTE[route] = await import(pathToFileURL(join(CWD, module)).href);
-      } else if (module === undefined && NODE_ENV_IS_DEVELOPMENT) {
-        // Only map module paths depending on `route` during development.
-        const modulePath = join(CWD, "dist", `${route}.js`);
-        if (typeof require === "function" && require.cache[modulePath]) {
-          // Bun: Remove module from cache before importing
-          // as query parameter for import is ignored.
-          delete require.cache[modulePath];
-        }
-        // Use timestamp as query parameter to update modules.
-        const mtime = (await stat(modulePath)).mtime.getTime();
-        // Dynamic imports are restricted to development environments;
-        // therefore, production-level path validation is not required here.
-        module = await import(`${pathToFileURL(modulePath).href}?${mtime}`);
+    // Errors of import() are never ignored, whatever their code is: a guard which
+    // fails to load (e.g. as it can't read a file) must not be skipped.
+    if (typeof module === "string") {
+      // Production: Load and cache module only via pre-calculated path.
+      // This avoids potential path traversal vulnerabilities caused
+      // by unexpected `route` values.
+      module = MODULE_BY_ROUTE[route] = await import(pathToFileURL(join(CWD, module)).href);
+    } else if (module === undefined && NODE_ENV_IS_DEVELOPMENT) {
+      // Only map module paths depending on `route` during development.
+      const modulePath = join(CWD, "dist", `${route}.js`);
+      const mtime = await getModifiedTime(modulePath);
+      if (mtime === undefined) {
+        continue;
       }
-    } catch (e) {
-      // Only stat() reports a missing route module (development).
-      // A path too long for the file system can't name a module either.
-      // ERR_MODULE_NOT_FOUND isn't ignored, as it is also thrown
-      // for missing imports of an existing module.
-      switch (/** @type {any} */ (e)?.code) {
-        case "ENOENT":
-        case "ENOTDIR":
-        case "ENAMETOOLONG":
-          continue;
-        default:
-          // Module exists, but fails to load.
-          throw e;
+      if (typeof require === "function" && require.cache[modulePath]) {
+        // Bun: Remove module from cache before importing
+        // as query parameter for import is ignored.
+        delete require.cache[modulePath];
       }
+      // Use timestamp as query parameter to update modules.
+      // Dynamic imports are restricted to development environments;
+      // therefore, production-level path validation is not required here.
+      module = await import(`${pathToFileURL(modulePath).href}?${mtime}`);
     }
 
     // Store current route in request.
@@ -248,6 +237,27 @@ async function handler(request, reply) {
   }
 
   return await renderResponse(context, response);
+}
+
+/**
+ * Returns the modification time of a route module or undefined if it doesn't exist.
+ * @param {string} modulePath
+ * @returns {Promise<number | undefined>}
+ */
+async function getModifiedTime(modulePath) {
+  try {
+    return (await stat(modulePath)).mtime.getTime();
+  } catch (e) {
+    switch (/** @type {any} */ (e)?.code) {
+      case "ENOENT":
+      case "ENOTDIR":
+      // A path too long for the file system can't name a module either.
+      case "ENAMETOOLONG":
+        return undefined;
+      default:
+        throw e;
+    }
+  }
 }
 
 /**
