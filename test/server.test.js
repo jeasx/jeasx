@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -316,6 +316,35 @@ describe("servers", () => {
       }
     });
   }
+
+  // File permissions don't apply to root and on Windows.
+  const skip = process.platform === "win32" || process.getuid() === 0;
+  test("files failing to open while a guard is running don't crash the server", { skip }, () => {
+    const dir = createProject({
+      "public/locked.txt": "file",
+      "src/[...guard].js": `export default async ({ request }) => {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        if (request.query.answer) return "guarded";
+      };`,
+      "src/[index].js": `export default () => "home";`,
+    });
+    try {
+      assert.equal(cli(dir, ["build"]).status, 0);
+      chmodSync(join(dir, "public", "locked.txt"), 0o000);
+      for (const env of [{}, { NODE_ENV: "development" }]) {
+        const [file, guarded, home] = inject(
+          dir,
+          ["/locked.txt", "/locked.txt?answer=1", "/"].map((url) => ({ url })),
+          env,
+        );
+        assert.equal(file.statusCode, 500);
+        assert.deepEqual([guarded.statusCode, guarded.body], [200, "guarded"]);
+        assert.deepEqual([home.statusCode, home.body], [200, "home"]);
+      }
+    } finally {
+      removeProject(dir);
+    }
+  });
 
   test("serverless.js can be used by other servers, e.g. as a Vercel function", async () => {
     const dir = createProject({

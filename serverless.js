@@ -241,6 +241,11 @@ function closeFileWithResponse(reply, file) {
     file?.stream.destroy();
     reply.file?.stream.destroy();
   };
+
+  // The file may fail to open while guards are still running. Without a listener, this would
+  // crash the process. If the file is sent, Fastify still answers with status 500.
+  file?.stream.on("error", () => {});
+
   // The client may be gone already, e.g. while an async hook was running or the file
   // was looked up. "close" isn't emitted again then. Only the stream tells for HTTP/2.
   const { destroyed } = /** @type {any} */ (reply.raw).stream ?? reply.raw;

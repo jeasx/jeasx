@@ -20,6 +20,10 @@ If you set `NODE_ENV` in a `.env` file, set it in the environment instead, as
 - **Long urls no longer block the production server.** Routing a url with
   thousands of segments (`/a/a/a/...`) took several hundred milliseconds, now
   it takes less than one.
+- **Files that fail to open no longer crash the server.** The process exited if
+  opening a static file failed while a guard was still running, e.g. because of
+  missing permissions or too many open files. Sending such a file is now
+  answered with status 500.
 - **`jeasx build` and `jeasx start` ignore a `NODE_ENV` from `.env` files.**
   With `development`, the build never finished and the server ran in
   development mode. The default is now `production`, so `.env.production` and
