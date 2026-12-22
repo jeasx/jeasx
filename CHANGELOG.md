@@ -1,18 +1,17 @@
 # Changelog
 
-## Unreleased
+## UNRELEASED
+
+This release only fixes bugs, but I recommend updating soon, especially if you
+protect pages or files with a `[...guard]` or run a public server: a guard was
+skipped if it failed to load because of a missing file, and a single long url
+could block the server.
+
+If you set `NODE_ENV` in a `.env` file, set it in the environment instead, as
+`jeasx build` and `jeasx start` now ignore it there.
 
 ### 🐛 Fixes
 
-- **Urls with `#` or `;` no longer cause a 500.** Malformed escapes after a
-  `#`, e.g. `/a#%zz`, failed; the fragment is now dropped. With the Fastify
-  option `useSemicolonDelimiter`, a `;` now starts the query string, so
-  `/a;x=1` reaches the route for `/a`.
-- **`jeasx build` and `jeasx start` ignore a `NODE_ENV` from `.env` files.**
-  With `development`, the build never finished and the server ran in
-  development mode. The default is now `production`, so `.env.production` and
-  `.env.production.local` are loaded. To change it, set it in the environment,
-  e.g. `NODE_ENV=staging jeasx start`.
 - **Guards that fail to load are never skipped.** A "file not found" error
   while loading a route module, e.g. from a top-level
   `readFileSync("users.json")`, was treated as a missing route. For a
@@ -21,9 +20,18 @@
 - **Long urls no longer block the production server.** Routing a url with
   thousands of segments (`/a/a/a/...`) took several hundred milliseconds, now
   it takes less than one.
+- **`jeasx build` and `jeasx start` ignore a `NODE_ENV` from `.env` files.**
+  With `development`, the build never finished and the server ran in
+  development mode. The default is now `production`, so `.env.production` and
+  `.env.production.local` are loaded. To change it, set it in the environment,
+  e.g. `NODE_ENV=staging jeasx start`.
 - **Fewer leaked file handles.** Static files are now also closed if a guard
   drops or replaces `reply.file`, or if the client disconnects before the file
   is opened.
+- **Urls with `#` or `;` no longer cause a 500.** Malformed escapes after a
+  `#`, e.g. `/a#%zz`, failed; the fragment is now dropped. With the Fastify
+  option `useSemicolonDelimiter`, a `;` now starts the query string, so
+  `/a;x=1` reaches the route for `/a`.
 - **`FASTIFY_SERVER` can send requests**, e.g. `fastify.inject("/")` to warm up
   a page. Before, they were answered with status 500.
 
