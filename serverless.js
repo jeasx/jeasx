@@ -268,8 +268,7 @@ async function getModifiedTime(modulePath) {
     switch (/** @type {any} */ (e)?.code) {
       case "ENOENT":
       case "ENOTDIR":
-      // A path too long for the file system can't name a module either.
-      case "ENAMETOOLONG":
+      case "ENAMETOOLONG": // A path too long for the file system can't name a module either.
         return undefined;
       default:
         throw e;
