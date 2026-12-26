@@ -1,5 +1,46 @@
 # Changelog
 
+## 2026-12-26 - Jeasx 3.4.3 released
+
+This release updates `jsx-async-runtime`, which fixes crashes caused by promises
+that reject early and makes the JSX types more accurate. The rendered markup
+doesn't change. If you use type checks, you may see new errors, most of which
+point to code that already didn't work.
+
+### 🐛 Fixes in `jsx-async-runtime`
+
+- **Promises that reject early no longer crash Node.js** when another promise
+  resolves to them, e.g. `{loadIds().then((ids) => ids.map(loadItem))}`, after
+  the client disconnected, or with a `this.jsxToString` override.
+- **More streams are cancelled when the client disconnects.** This now includes
+  streams that arrive after the disconnect inside async iterables or with a
+  `this.jsxToString` override.
+
+If you render files as streams, don't pass an encoding to `createReadStream()`,
+as `Readable.toWeb(fs.createReadStream(path, "utf8"))` can crash Node.js. Use
+`Readable.toWeb(fs.createReadStream(path)).pipeThrough(new TextDecoderStream())`
+instead.
+
+### 🔄 Changes to the JSX types
+
+See the
+[full changelog](https://github.com/jeasx/jsx-async-runtime/blob/main/CHANGELOG.md)
+for every detail.
+
+- **More valid code type-checks**, e.g. `Promise<JSX.Element>` as a child
+  (`<List>{ids.map(loadRow)}</List>`), `<Fragment>` with children or a `key`,
+  and attributes like `<iframe sandbox />` or `<form method="POST">`.
+- **More mistakes are reported:** functions as event handlers and booleans in
+  `aria-*` attributes on SVG tags (use strings, e.g. `onclick="save()"` and
+  `aria-hidden="true"`), bytes as children of components (decode them first),
+  and invalid values of newer attributes like `command` or `closedby`.
+- **Sync components that return their `children`** work as before, but may need
+  `: JSX.Children` instead of `: JSX.Element` as their return type.
+
+### 📦 Dependency updates
+
+- `jsx-async-runtime@4.0.2`
+
 ## 2026-12-22 - Jeasx 3.4.2 released
 
 This release only fixes bugs, but I recommend updating soon, especially if you
