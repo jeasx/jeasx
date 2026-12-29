@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-29 - Jeasx 3.4.4 released
+
+This release updates `jsx-async-runtime`, which renders most pages about 15%
+faster. The rendered markup and the JSX types don't change, so you can update
+without changing your code.
+
+### 📦 Dependency updates
+
+- `jsx-async-runtime@4.0.3`
+
 ## 2026-12-26 - Jeasx 3.4.3 released
 
 This release updates `jsx-async-runtime`, which fixes crashes caused by promises
